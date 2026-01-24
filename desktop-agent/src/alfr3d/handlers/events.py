@@ -1,0 +1,335 @@
+"""Event handlers for Vultr server socket events."""
+
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Optional
+
+if TYPE_CHECKING:
+    from loguru import Logger
+
+
+def _get_logger() -> "Logger":
+    """Get logger instance (lazy import)."""
+    from loguru import logger
+
+    return logger
+
+
+from ..services.vultr_client import get_client
+from ..utils import (
+    SearchQuery,
+    capture_screenshot,
+    copy_to_clipboard,
+    get_system_info,
+    paste_from_clipboard,
+    save_screenshot,
+    search_files,
+    upload_file,
+)
+
+
+def register_handlers() -> None:
+    """Register all event handlers with the Vultr client."""
+    client = get_client()
+
+    @client.on("search_files")
+    async def handle_search_files(data: dict[str, Any]) -> None:
+        """Handle file search requests from the server.
+
+        Expected data:
+            query: str - Search query
+            extensions: list[str] - Optional file extensions
+            timeRange: str - Optional time range (today, yesterday, week, month)
+            maxResults: int - Optional max results
+        """
+        _get_logger().info(f"Received search_files request: {data}")
+
+        try:
+            # Parse time range
+            modified_after: Optional[datetime] = None
+            time_range = data.get("timeRange", "").lower()
+
+            if time_range == "today":
+                modified_after = datetime.now().replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                )
+            elif time_range == "yesterday":
+                modified_after = datetime.now().replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                ) - timedelta(days=1)
+            elif time_range == "week":
+                modified_after = datetime.now() - timedelta(days=7)
+            elif time_range == "month":
+                modified_after = datetime.now() - timedelta(days=30)
+
+            # Build search query
+            query = SearchQuery(
+                query=data.get("query", ""),
+                extensions=data.get("extensions", []),
+                max_results=data.get("maxResults", 50),
+                modified_after=modified_after,
+            )
+
+            # Execute search
+            result = await search_files(query)
+
+            # Send results back
+            await client.emit(
+                "search_results",
+                {
+                    "success": True,
+                    "files": [f.to_dict() for f in result.files],
+                    "totalFound": result.total_found,
+                    "searchTimeMs": result.search_time_ms,
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling search_files: {e}")
+            await client.emit(
+                "search_results",
+                {
+                    "success": False,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("upload_file")
+    async def handle_upload_file(data: dict[str, Any]) -> None:
+        """Handle file upload requests.
+
+        Expected data:
+            filePath: str - Path to the file to upload
+            recipient: str - Optional recipient email
+        """
+        _get_logger().info(f"Received upload_file request: {data}")
+
+        try:
+            file_path = Path(data.get("filePath", ""))
+
+            if not file_path.exists():
+                await client.emit(
+                    "upload_result",
+                    {
+                        "success": False,
+                        "error": f"File not found: {file_path}",
+                    },
+                )
+                return
+
+            result = await upload_file(file_path)
+
+            await client.emit(
+                "upload_result",
+                {
+                    "success": result.success,
+                    "shareUrl": result.share_url,
+                    "fileSize": result.file_size,
+                    "checksum": result.checksum,
+                    "error": result.error,
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling upload_file: {e}")
+            await client.emit(
+                "upload_result",
+                {
+                    "success": False,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("get_system_info")
+    async def handle_get_system_info(data: dict[str, Any]) -> None:
+        """Handle system info requests."""
+        _get_logger().info("Received get_system_info request")
+
+        try:
+            info = get_system_info()
+            await client.emit(
+                "system_info",
+                {
+                    "success": True,
+                    "data": info.to_dict(),
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling get_system_info: {e}")
+            await client.emit(
+                "system_info",
+                {
+                    "success": False,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("take_screenshot")
+    async def handle_take_screenshot(data: dict[str, Any]) -> None:
+        """Handle screenshot requests.
+
+        Expected data:
+            save: bool - Whether to save to disk
+            format: str - Image format (PNG, JPEG)
+        """
+        _get_logger().info(f"Received take_screenshot request: {data}")
+
+        try:
+            screenshot = await capture_screenshot(
+                format=data.get("format", "PNG"),
+            )
+
+            if screenshot is None:
+                await client.emit(
+                    "screenshot_result",
+                    {
+                        "success": False,
+                        "error": "Failed to capture screenshot",
+                    },
+                )
+                return
+
+            # Save if requested
+            file_path = None
+            if data.get("save", False):
+                file_path = await save_screenshot(screenshot)
+
+            await client.emit(
+                "screenshot_result",
+                {
+                    "success": True,
+                    "data": screenshot.to_dict(),
+                    "filePath": str(file_path) if file_path else None,
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling take_screenshot: {e}")
+            await client.emit(
+                "screenshot_result",
+                {
+                    "success": False,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("clipboard_get")
+    async def handle_clipboard_get(data: dict[str, Any]) -> None:
+        """Handle clipboard read requests."""
+        _get_logger().info("Received clipboard_get request")
+
+        try:
+            content = await paste_from_clipboard()
+            await client.emit(
+                "clipboard_content",
+                {
+                    "success": True,
+                    "text": content,
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling clipboard_get: {e}")
+            await client.emit(
+                "clipboard_content",
+                {
+                    "success": False,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("clipboard_set")
+    async def handle_clipboard_set(data: dict[str, Any]) -> None:
+        """Handle clipboard write requests.
+
+        Expected data:
+            text: str - Text to copy to clipboard
+        """
+        _get_logger().info("Received clipboard_set request")
+
+        try:
+            text = data.get("text", "")
+            success = await copy_to_clipboard(text)
+
+            await client.emit(
+                "clipboard_set_result",
+                {
+                    "success": success,
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling clipboard_set: {e}")
+            await client.emit(
+                "clipboard_set_result",
+                {
+                    "success": False,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("ping")
+    async def handle_ping(data: dict[str, Any]) -> None:
+        """Handle ping requests for health checks."""
+        await client.emit(
+            "pong",
+            {
+                "timestamp": datetime.now().isoformat(),
+                "status": "healthy",
+            },
+        )
+
+    @client.on("execute_command")
+    async def handle_execute_command(data: dict[str, Any]) -> None:
+        """Handle generic command execution.
+
+        This is a dispatcher for voice commands processed by Gemini.
+
+        Expected data:
+            command: str - Command type
+            params: dict - Command parameters
+        """
+        _get_logger().info(f"Received execute_command: {data}")
+
+        command = data.get("command", "")
+        params = data.get("params", {})
+
+        try:
+            if command == "find_files":
+                # Delegate to search handler
+                await handle_search_files(params)
+
+            elif command == "send_file":
+                # Delegate to upload handler
+                await handle_upload_file(params)
+
+            elif command == "screenshot":
+                await handle_take_screenshot(params)
+
+            elif command == "system_status":
+                await handle_get_system_info(params)
+
+            else:
+                _get_logger().warning(f"Unknown command: {command}")
+                await client.emit(
+                    "command_result",
+                    {
+                        "success": False,
+                        "command": command,
+                        "error": f"Unknown command: {command}",
+                    },
+                )
+
+        except Exception as e:
+            _get_logger().error(f"Error executing command {command}: {e}")
+            await client.emit(
+                "command_result",
+                {
+                    "success": False,
+                    "command": command,
+                    "error": str(e),
+                },
+            )
+
+    _get_logger().info("Registered all event handlers")
