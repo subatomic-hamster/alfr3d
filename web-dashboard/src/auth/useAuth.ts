@@ -72,12 +72,25 @@ export function useAuth(): UseAuthReturn {
     }
 
     try {
-      const token = await auth0.getAccessTokenSilently({
-        authorizationParams: {
-          audience: AUTH0_AUDIENCE,
-        },
-      });
-      return token;
+      // If audience is configured, get an access token (JWT)
+      // If not, use the ID token instead (which is always a JWT)
+      if (AUTH0_AUDIENCE) {
+        const token = await auth0.getAccessTokenSilently({
+          authorizationParams: {
+            audience: AUTH0_AUDIENCE,
+          },
+        });
+        return token;
+      } else {
+        // No audience configured - use ID token claims for authentication
+        // The ID token is available after login and contains user info
+        const claims = await auth0.getIdTokenClaims();
+        if (claims?.__raw) {
+          return claims.__raw; // __raw is the raw ID token JWT string
+        }
+        console.warn('No ID token available');
+        return null;
+      }
     } catch (error) {
       console.error('Failed to get access token:', error);
       return null;

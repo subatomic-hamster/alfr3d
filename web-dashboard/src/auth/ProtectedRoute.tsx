@@ -3,7 +3,7 @@
  */
 
 import { useAuth0 } from '@auth0/auth0-react';
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AUTH0_DOMAIN } from './Auth0Provider';
 
