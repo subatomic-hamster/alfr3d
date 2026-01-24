@@ -15,6 +15,52 @@ interface RequestOptions {
   token?: string | null;
 }
 
+// ============ Analysis Types ============
+
+export interface DetectedFaceContext {
+  faceId: string;
+  isRecognized: boolean;
+  contactName?: string;
+  confidence: number;
+  speakingProbability?: number;
+}
+
+export interface ExtractedContactInfo {
+  name: string;
+  confidence: number;
+  relationship?: string;
+  organization?: string;
+  email?: string;
+  phone?: string;
+  notes?: string;
+  tags?: string[];
+  associatedFaceId?: string;
+  extractionReason: string;
+}
+
+export interface ConversationAnalysisResult {
+  extractedContacts: ExtractedContactInfo[];
+  conversationSummary?: string;
+  topics?: string[];
+  sentiment?: 'positive' | 'neutral' | 'negative';
+  actionItems?: string[];
+}
+
+export interface QuickNameResult {
+  name: string | null;
+  confidence: number;
+  relationship?: string | null;
+}
+
+export interface ConversationSummaryResult {
+  title: string;
+  summary: string;
+  highlights: string[];
+  topics: string[];
+  actionItems: string[];
+  mood: string;
+}
+
 class ApiClient {
   private token: string | null = null;
 
@@ -319,6 +365,55 @@ class ApiClient {
   async recordContactSeen(contactId: string, token?: string): Promise<ApiResponse<Contact>> {
     return this.request<Contact>(`/contacts/${contactId}/seen`, {
       method: 'POST',
+      token,
+    });
+  }
+
+  // ============ Analyze endpoints ============
+
+  /**
+   * Analyze a conversation transcript to extract contact information
+   */
+  async analyzeConversation(
+    transcript: string,
+    faces?: DetectedFaceContext[],
+    existingContacts?: { id: string; name: string }[],
+    token?: string
+  ): Promise<ApiResponse<ConversationAnalysisResult>> {
+    return this.request<ConversationAnalysisResult>('/analyze/conversation', {
+      method: 'POST',
+      body: { transcript, faces, existingContacts },
+      token,
+    });
+  }
+
+  /**
+   * Quick extraction of a name from a short phrase
+   */
+  async extractQuickName(
+    phrase: string,
+    context?: string,
+    token?: string
+  ): Promise<ApiResponse<QuickNameResult>> {
+    return this.request<QuickNameResult>('/analyze/quick-name', {
+      method: 'POST',
+      body: { phrase, context },
+      token,
+    });
+  }
+
+  /**
+   * Generate a summary of a conversation for journal/highlights
+   */
+  async generateConversationSummary(
+    transcript: string,
+    date?: string,
+    participants?: string[],
+    token?: string
+  ): Promise<ApiResponse<ConversationSummaryResult>> {
+    return this.request<ConversationSummaryResult>('/analyze/conversation-summary', {
+      method: 'POST',
+      body: { transcript, date, participants },
       token,
     });
   }

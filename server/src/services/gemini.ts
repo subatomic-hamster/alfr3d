@@ -5,6 +5,7 @@ import {
     FunctionDeclarationsTool,
     FunctionCallingMode,
     Part,
+    SchemaType,
 } from "@google/generative-ai";
 import config from "../config/index.js";
 import logger from "../lib/logger.js";
@@ -34,26 +35,26 @@ export const TOOL_DEFINITIONS: FunctionDeclarationsTool = {
             description:
                 "Search for files on the user's computer by name, content, or extension. Use this when the user wants to find documents, images, videos, or any files.",
             parameters: {
-                type: "object",
+                type: SchemaType.OBJECT,
                 properties: {
                     query: {
-                        type: "string",
+                        type: SchemaType.STRING,
                         description:
                             "The search query - can be a filename, partial name, or content to search for",
                     },
                     extensions: {
-                        type: "array",
-                        items: { type: "string" },
+                        type: SchemaType.ARRAY,
+                        items: { type: SchemaType.STRING },
                         description:
                             'Optional file extensions to filter by (e.g., [".pdf", ".docx"]). Include the dot.',
                     },
                     maxResults: {
-                        type: "number",
+                        type: SchemaType.NUMBER,
                         description:
                             "Maximum number of results to return (default: 20)",
                     },
                     timeRange: {
-                        type: "string",
+                        type: SchemaType.STRING,
                         enum: ["today", "yesterday", "week", "month"],
                         description:
                             "Optional time filter for recently modified files",
@@ -67,7 +68,7 @@ export const TOOL_DEFINITIONS: FunctionDeclarationsTool = {
             description:
                 "Get current system information including CPU usage, memory usage, disk space, and uptime. Use this when the user asks about their computer's status or performance.",
             parameters: {
-                type: "object",
+                type: SchemaType.OBJECT,
                 properties: {},
                 required: [],
             },
@@ -77,15 +78,15 @@ export const TOOL_DEFINITIONS: FunctionDeclarationsTool = {
             description:
                 "Capture a screenshot of the user's screen. Use this when the user wants to see what's on their screen or save a screenshot.",
             parameters: {
-                type: "object",
+                type: SchemaType.OBJECT,
                 properties: {
                     save: {
-                        type: "boolean",
+                        type: SchemaType.BOOLEAN,
                         description:
                             "Whether to save the screenshot to disk (default: false)",
                     },
                     format: {
-                        type: "string",
+                        type: SchemaType.STRING,
                         enum: ["png", "jpg"],
                         description:
                             "Image format for the screenshot (default: png)",
@@ -99,7 +100,7 @@ export const TOOL_DEFINITIONS: FunctionDeclarationsTool = {
             description:
                 "Get the current contents of the user's clipboard. Use this when the user asks what they copied or wants to know clipboard content.",
             parameters: {
-                type: "object",
+                type: SchemaType.OBJECT,
                 properties: {},
                 required: [],
             },

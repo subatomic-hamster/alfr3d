@@ -16,6 +16,7 @@ import {
   filesRouter,
   createTwilioRoutes,
   contactsRouter,
+  analyzeRouter,
 } from './routes/index.js';
 import type {
   ClientToServerEvents,
@@ -72,6 +73,7 @@ async function main() {
   app.use('/api/files', filesRouter);
   app.use('/api/twilio', createTwilioRoutes(io));
   app.use('/api/contacts', contactsRouter);
+  app.use('/api/analyze', analyzeRouter);
 
   // Health check endpoint
   app.get('/health', (req, res) => {
