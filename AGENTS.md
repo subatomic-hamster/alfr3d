@@ -14,8 +14,7 @@ alfr3d is a persistent AI companion that lives across devices. It enables users 
 alfr3d/
 ├── desktop-agent/     # Python background service (socket.io, file system)
 ├── server/            # Node.js/Express WebSocket server (Vultr deployment)
-├── mobile-app/        # React Native app (iOS + Android)
-├── web-dashboard/     # React + Tailwind + Three.js
+├── web-dashboard/     # React + Vite + Tailwind CSS web app
 ├── shared/            # Shared types, utilities, constants
 └── docs/              # Documentation
 ```
@@ -30,8 +29,7 @@ alfr3d/
 | Infrastructure  | Vultr (WebSocket server, file storage)         |
 | Phone Calls     | Twilio (voice routing, recording)              |
 | Desktop Agent   | Python (socket.io, watchdog)                   |
-| Mobile App      | React Native                                   |
-| Web Dashboard   | React + Tailwind CSS + Three.js                |
+| Web Dashboard   | React + Vite + Tailwind CSS v4                 |
 | Face Recognition| face-api.js                                    |
 
 ## Build/Lint/Test Commands
@@ -62,28 +60,16 @@ npm run lint && npm run format    # Lint and format
 npm run typecheck                 # Type check
 ```
 
-### Mobile App (React Native)
-
-```bash
-cd mobile-app
-npm install                       # Install dependencies
-npm run ios                       # Run iOS
-npm run android                   # Run Android
-npm test                          # Run all tests
-npm test -- __tests__/CallScreen.test.tsx  # Single test file
-npm run lint                      # Lint
-```
-
-### Web Dashboard (React)
+### Web Dashboard (React + Vite)
 
 ```bash
 cd web-dashboard
 npm install                       # Install dependencies
-npm run dev                       # Development server
+npm run dev                       # Development server (http://localhost:5173)
 npm run build                     # Production build
-npm test                          # Run all tests
-npm test -- src/components/Timeline.test.tsx  # Single test file
-npm run lint && npm run format    # Lint and format
+npm run preview                   # Preview production build
+npm run lint                      # Lint with ESLint
+npm run typecheck                 # TypeScript type check
 ```
 
 ## Code Style Guidelines

@@ -1,0 +1,136 @@
+// Types for alfr3d web dashboard
+
+// ============ User & Auth ============
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  phoneNumber?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ============ Conversations & Messages ============
+export interface Message {
+  id: string;
+  conversationId: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  timestamp: string;
+  metadata?: {
+    audioUrl?: string;
+    duration?: number;
+    sentiment?: string;
+  };
+}
+
+export interface Conversation {
+  id: string;
+  userId: string;
+  title: string;
+  summary?: string;
+  messages: Message[];
+  startedAt: string;
+  endedAt?: string;
+  source: 'phone' | 'web' | 'desktop';
+}
+
+// ============ Files ============
+export interface FileInfo {
+  name: string;
+  path: string;
+  extension: string;
+  sizeBytes: number;
+  createdAt: string;
+  modifiedAt: string;
+  isDirectory: boolean;
+}
+
+export interface SearchQuery {
+  query: string;
+  extensions?: string[];
+  maxResults?: number;
+  timeRange?: 'today' | 'yesterday' | 'week' | 'month';
+}
+
+export interface SearchResult {
+  success: boolean;
+  files: FileInfo[];
+  totalFound: number;
+  searchTimeMs: number;
+}
+
+// ============ System Info ============
+export interface SystemInfo {
+  hostname: string;
+  platform: string;
+  platformVersion: string;
+  cpuUsagePercent: number;
+  cpuCount: number;
+  memoryTotalGb: number;
+  memoryUsedGb: number;
+  memoryPercent: number;
+  diskInfo: DiskInfo[];
+  uptime: string;
+  timestamp: string;
+}
+
+export interface DiskInfo {
+  mountpoint: string;
+  device: string;
+  fstype: string;
+  totalGb: number;
+  usedGb: number;
+  freeGb: number;
+  percent: number;
+}
+
+// ============ Voice Call ============
+export interface CallState {
+  status: 'idle' | 'connecting' | 'ringing' | 'active' | 'ended';
+  callSid?: string;
+  startedAt?: string;
+  duration?: number;
+  error?: string;
+}
+
+export interface VoiceCommand {
+  command: string;
+  params: Record<string, unknown>;
+  timestamp: string;
+}
+
+// ============ Desktop Agent ============
+export interface DesktopAgent {
+  id: string;
+  userId: string;
+  computerName: string;
+  status: 'online' | 'offline' | 'busy';
+  lastSeen: string;
+  capabilities: string[];
+  systemInfo?: SystemInfo;
+}
+
+// ============ Socket Events ============
+export interface SocketEvents {
+  // Client -> Server
+  register_user: { userId: string };
+  search_files: SearchQuery;
+  start_call: { phoneNumber?: string };
+  end_call: { callSid: string };
+  voice_command: VoiceCommand;
+  
+  // Server -> Client
+  search_results: SearchResult;
+  call_status: CallState;
+  agent_status: DesktopAgent;
+  transcript: { text: string; isFinal: boolean };
+  ai_response: { text: string; audioUrl?: string };
+}
+
+// ============ API Responses ============
+export interface ApiResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
