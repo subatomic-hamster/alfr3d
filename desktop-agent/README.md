@@ -17,15 +17,14 @@ The desktop agent is a Python background service that runs on your computer, ena
 # Clone the repository
 cd desktop-agent
 
-# Create virtual environment
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+# Install uv (if not already installed)
+# See: https://docs.astral.sh/uv/getting-started/installation/
 
-# Install dependencies
-pip install -r requirements.txt
+# Sync dependencies (creates venv automatically)
+uv sync
 
-# Or install with pip (editable mode)
-pip install -e .
+# Or install with dev dependencies
+uv sync --all-extras
 ```
 
 ## Configuration
@@ -53,40 +52,40 @@ LOG_LEVEL=INFO
 ### Running the Agent
 
 ```bash
-# Using the installed command
-alfr3d
+# Using uv run
+uv run alfr3d
 
 # Or directly with Python
-python -m alfr3d.main
+uv run python -m alfr3d.main
 ```
 
 ### Running Tests
 
 ```bash
 # Run all tests
-pytest
+uv run pytest
 
 # Run a single test file
-pytest tests/test_file_search.py
+uv run pytest tests/test_file_search.py
 
 # Run a single test
-pytest tests/test_file_search.py::TestSearchFiles::test_search_by_name -v
+uv run pytest tests/test_file_search.py::TestSearchFiles::test_search_by_name -v
 
 # Run with coverage
-pytest --cov=alfr3d
+uv run pytest --cov=alfr3d
 ```
 
 ### Linting and Formatting
 
 ```bash
 # Check code style
-ruff check .
+uv run ruff check .
 
 # Format code
-ruff format .
+uv run ruff format .
 
 # Type checking
-mypy .
+uv run mypy .
 ```
 
 ## Architecture

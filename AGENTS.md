@@ -38,13 +38,13 @@ alfr3d/
 
 ```bash
 cd desktop-agent
-pip install -r requirements.txt   # Install dependencies
-python main.py                    # Run the agent
-pytest                            # Run all tests
-pytest tests/test_file_search.py  # Run single test file
-pytest tests/test_file_search.py::test_search_by_extension -v  # Single test
-ruff check . && ruff format .     # Lint and format
-mypy .                            # Type check
+uv sync                           # Install dependencies (creates venv automatically)
+uv run alfr3d                     # Run the agent
+uv run pytest                     # Run all tests
+uv run pytest tests/test_file_search.py  # Run single test file
+uv run pytest tests/test_file_search.py::test_search_by_extension -v  # Single test
+uv run ruff check . && uv run ruff format .  # Lint and format
+uv run mypy .                     # Type check
 ```
 
 ### Server (Node.js)
