@@ -5,7 +5,9 @@ import {
   FileSearch, 
   ConversationHistory, 
   SystemDashboard,
-  Chat
+  Chat,
+  FaceRecognition,
+  Contacts
 } from '@/components';
 import { 
   ProtectedRoute, 
@@ -101,6 +103,26 @@ function AppContent() {
             <ProtectedRoute>
               <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
                 <Chat />
+              </div>
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/faces" 
+          element={
+            <ProtectedRoute>
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+                <FaceRecognition />
+              </div>
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/contacts" 
+          element={
+            <ProtectedRoute>
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+                <Contacts />
               </div>
             </ProtectedRoute>
           } 

@@ -4,3 +4,5 @@ export { ConversationHistory } from './ConversationHistory';
 export { SystemDashboard } from './SystemDashboard';
 export { Layout } from './Layout';
 export { Chat } from './Chat';
+export { FaceRecognition } from './FaceRecognition';
+export { Contacts } from './Contacts';
