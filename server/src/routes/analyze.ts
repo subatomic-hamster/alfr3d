@@ -4,15 +4,177 @@
  */
 
 import { Router, Request, Response } from 'express';
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import config from '../config/index.js';
 import logger from '../lib/logger.js';
-import { jwtCheck } from '../middleware/auth.js';
+import { optionalAuth, isAuth0Configured } from '../middleware/auth.js';
 
 const router = Router();
 
 // Initialize Gemini
 const genAI = config.geminiApiKey ? new GoogleGenerativeAI(config.geminiApiKey) : null;
+
+// Model names to try in order (fallback chain)
+// Note: gemini-1.5-* models are deprecated, using 2.0 and 2.5 series
+const GEMINI_MODELS = [
+  'gemini-2.0-flash',      // Primary: fast and efficient
+  'gemini-2.5-flash',      // Fallback 1: newer, larger context
+  'gemini-2.0-flash-exp',  // Fallback 2: experimental variant
+];
+
+// Track which model to use (can be updated on rate limit errors)
+let currentModelIndex = 0;
+
+/**
+ * Get the current model name to use
+ */
+function getCurrentModel(): string {
+  return GEMINI_MODELS[currentModelIndex] || GEMINI_MODELS[0];
+}
+
+/**
+ * Try the next model in the fallback chain
+ * Returns true if there's another model to try, false if we've exhausted all options
+ */
+function tryNextModel(): boolean {
+  if (currentModelIndex < GEMINI_MODELS.length - 1) {
+    currentModelIndex++;
+    logger.info(`Switching to fallback model: ${getCurrentModel()}`);
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Reset to the primary model (call this periodically or on success)
+ */
+function resetToPreferredModel(): void {
+  if (currentModelIndex !== 0) {
+    currentModelIndex = 0;
+    logger.info(`Reset to preferred model: ${getCurrentModel()}`);
+  }
+}
+
+/**
+ * Check if an error is a rate limit error (429)
+ */
+function isRateLimitError(error: unknown): boolean {
+  if (error instanceof Error) {
+    const message = error.message.toLowerCase();
+    return message.includes('429') || 
+           message.includes('rate limit') || 
+           message.includes('quota') ||
+           message.includes('resource exhausted');
+  }
+  return false;
+}
+
+/**
+ * Helper to call Gemini with automatic model fallback on rate limits
+ */
+async function callGeminiWithFallback(
+  prompt: string,
+  schema: typeof CONTACT_EXTRACTION_SCHEMA | typeof QUICK_NAME_SCHEMA | typeof CONVERSATION_SUMMARY_SCHEMA,
+  options: { temperature?: number; maxOutputTokens?: number } = {}
+): Promise<{ success: true; text: string } | { success: false; error: string; statusCode: number }> {
+  if (!genAI) {
+    return { success: false, error: 'AI service not available', statusCode: 503 };
+  }
+
+  const { temperature = 0.3, maxOutputTokens = 2048 } = options;
+  let lastError: Error | null = null;
+
+  // Try each model in the fallback chain
+  while (true) {
+    const modelName = getCurrentModel();
+    
+    try {
+      logger.info(`Calling Gemini model: ${modelName}`, {
+        promptLength: prompt.length,
+        temperature,
+        maxOutputTokens,
+      });
+
+      const model = genAI.getGenerativeModel({
+        model: modelName,
+        generationConfig: {
+          temperature,
+          topP: 0.95,
+          maxOutputTokens,
+          responseMimeType: 'application/json',
+          responseSchema: schema,
+        },
+      });
+
+      const result = await model.generateContent({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      });
+
+      const response = result.response;
+      
+      // Check if response was blocked or empty
+      if (!response) {
+        return { success: false, error: 'AI returned no response', statusCode: 500 };
+      }
+
+      // Check for blocked content
+      if (response.promptFeedback?.blockReason) {
+        return { 
+          success: false, 
+          error: `Request blocked: ${response.promptFeedback.blockReason}`, 
+          statusCode: 400 
+        };
+      }
+
+      const responseText = response.text().trim();
+      
+      // Success! Reset to preferred model for next call (if we're on a fallback)
+      if (currentModelIndex > 0) {
+        logger.info(`Request succeeded with fallback model ${modelName}, will try preferred model next time`);
+        // Don't reset immediately - let the preferred model recover
+      }
+
+      return { success: true, text: responseText };
+
+    } catch (error) {
+      lastError = error instanceof Error ? error : new Error(String(error));
+      
+      logger.warn(`Gemini call failed with model ${modelName}`, {
+        error: lastError.message,
+        isRateLimit: isRateLimitError(error),
+      });
+
+      // If it's a rate limit error, try the next model
+      if (isRateLimitError(error)) {
+        const hasNext = tryNextModel();
+        if (hasNext) {
+          logger.info(`Rate limited on ${modelName}, trying next model: ${getCurrentModel()}`);
+          continue; // Try next model
+        }
+        // All models exhausted
+        return { 
+          success: false, 
+          error: 'All Gemini models are rate limited. Please try again later.', 
+          statusCode: 429 
+        };
+      }
+
+      // Non-rate-limit error, don't retry
+      return { 
+        success: false, 
+        error: lastError.message || 'AI request failed', 
+        statusCode: 500 
+      };
+    }
+  }
+}
+
+// Log Gemini initialization status
+logger.info('Gemini API initialization', {
+  isAvailable: !!genAI,
+  hasApiKey: !!config.geminiApiKey,
+  models: GEMINI_MODELS,
+});
 
 /**
  * Interface for detected face context sent from client
@@ -53,17 +215,71 @@ interface ConversationAnalysisResult {
 }
 
 /**
+ * JSON Schema for Gemini structured output - Contact Extraction
+ */
+const CONTACT_EXTRACTION_SCHEMA = {
+  type: SchemaType.OBJECT,
+  properties: {
+    extractedContacts: {
+      type: SchemaType.ARRAY,
+      items: {
+        type: SchemaType.OBJECT,
+        properties: {
+          name: { type: SchemaType.STRING, description: 'Full name of the person' },
+          confidence: { type: SchemaType.NUMBER, description: 'Confidence score 0-1' },
+          relationship: { type: SchemaType.STRING, description: 'Relationship to the speaker', nullable: true },
+          organization: { type: SchemaType.STRING, description: 'Company or organization', nullable: true },
+          email: { type: SchemaType.STRING, description: 'Email address if mentioned', nullable: true },
+          phone: { type: SchemaType.STRING, description: 'Phone number if mentioned', nullable: true },
+          notes: { type: SchemaType.STRING, description: 'Additional notes about the person', nullable: true },
+          tags: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Tags for categorization' },
+          associatedFaceId: { type: SchemaType.STRING, description: 'Face ID to associate with', nullable: true },
+          extractionReason: { type: SchemaType.STRING, description: 'Why this contact was extracted' },
+        },
+        required: ['name', 'confidence', 'extractionReason'],
+      },
+    },
+    conversationSummary: { type: SchemaType.STRING, description: 'Brief summary of the conversation' },
+    topics: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Main topics discussed' },
+    sentiment: { type: SchemaType.STRING, enum: ['positive', 'neutral', 'negative'], description: 'Overall sentiment' },
+    actionItems: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Action items mentioned' },
+  },
+  required: ['extractedContacts', 'conversationSummary', 'topics', 'sentiment', 'actionItems'],
+};
+
+/**
+ * JSON Schema for Gemini structured output - Quick Name
+ */
+const QUICK_NAME_SCHEMA = {
+  type: SchemaType.OBJECT,
+  properties: {
+    name: { type: SchemaType.STRING, description: 'Extracted name or null', nullable: true },
+    confidence: { type: SchemaType.NUMBER, description: 'Confidence score 0-1' },
+    relationship: { type: SchemaType.STRING, description: 'Relationship if mentioned', nullable: true },
+  },
+  required: ['confidence'],
+};
+
+/**
+ * JSON Schema for Gemini structured output - Conversation Summary
+ */
+const CONVERSATION_SUMMARY_SCHEMA = {
+  type: SchemaType.OBJECT,
+  properties: {
+    title: { type: SchemaType.STRING, description: 'Short descriptive title' },
+    summary: { type: SchemaType.STRING, description: '2-3 sentence summary' },
+    highlights: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Key moments' },
+    topics: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Topics discussed' },
+    actionItems: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Action items' },
+    mood: { type: SchemaType.STRING, description: 'Overall mood/tone' },
+  },
+  required: ['title', 'summary', 'highlights', 'topics', 'actionItems', 'mood'],
+};
+
+/**
  * The prompt for Gemini to extract contact information
  */
-const CONTACT_EXTRACTION_PROMPT = `You are an AI assistant helping to extract contact information from conversation transcripts.
-
-Your task is to analyze the transcript and extract any mentioned people's information. Look for:
-1. Names (introduced, mentioned, or addressed)
-2. Relationships (friend, colleague, family member, etc.)
-3. Organizations or workplaces
-4. Contact details if mentioned (email, phone)
-5. Relevant notes about the person
-6. Any tags that might help categorize them
+const CONTACT_EXTRACTION_PROMPT = `Analyze this conversation transcript and extract contact information.
 
 Context about faces currently detected:
 {faceContext}
@@ -71,45 +287,45 @@ Context about faces currently detected:
 Transcript to analyze:
 {transcript}
 
-IMPORTANT RULES:
-- Only extract information that is explicitly mentioned or strongly implied
-- Assign a confidence score (0-1) based on how clear the information is
-- If a name is directly introduced ("This is John", "Meet Sarah"), confidence should be high (0.8-1.0)
-- If a name is just mentioned in passing, confidence should be lower (0.4-0.6)
-- Try to associate extracted names with detected faces based on context clues
-- If someone is speaking about themselves, their info should be associated with the speaking face
-- Extract relationship context from phrases like "my friend", "my colleague", "my brother"
+EXTRACTION RULES:
+- Only extract names that are explicitly introduced or mentioned
+- For direct introductions ("This is John", "My name is Sarah"), use confidence 0.8-1.0
+- For passing mentions, use confidence 0.4-0.6
+- Extract relationships from phrases like "my friend", "my colleague", "my brother"
+- If someone introduces themselves, associate with any detected unknown face
+- Include extraction reason explaining why each contact was identified
 
-Respond ONLY with a valid JSON object in this exact format (no markdown, no explanation):
-{
-  "extractedContacts": [
-    {
-      "name": "string",
-      "confidence": number,
-      "relationship": "string or null",
-      "organization": "string or null",
-      "email": "string or null",
-      "phone": "string or null",
-      "notes": "string or null",
-      "tags": ["array", "of", "strings"],
-      "associatedFaceId": "string or null",
-      "extractionReason": "string explaining why this was extracted"
-    }
-  ],
-  "conversationSummary": "Brief summary of what was discussed",
-  "topics": ["topic1", "topic2"],
-  "sentiment": "positive|neutral|negative",
-  "actionItems": ["any action items mentioned"]
-}
+Return an empty extractedContacts array if no contacts can be confidently identified.`;
 
-If no contacts can be extracted, return:
-{
-  "extractedContacts": [],
-  "conversationSummary": "summary here",
-  "topics": [],
-  "sentiment": "neutral",
-  "actionItems": []
-}`;
+/**
+ * The prompt for quick name extraction
+ */
+const QUICK_NAME_PROMPT = `Extract the person's name from this introduction phrase.
+
+Phrase: "{phrase}"
+{context}
+
+RULES:
+- Only extract actual names, not pronouns or common words
+- If multiple names are present, return the most likely person being introduced
+- If no valid name is found, return null for name`;
+
+/**
+ * The prompt for conversation summary
+ */
+const CONVERSATION_SUMMARY_PROMPT = `Summarize this conversation for a personal journal entry.
+
+{dateInfo}
+{participantsInfo}
+
+Transcript:
+{transcript}
+
+Create a summary capturing:
+1. Main topics discussed
+2. Key decisions or conclusions
+3. Memorable moments
+4. Action items or follow-ups`;
 
 /**
  * POST /api/analyze/conversation
@@ -117,9 +333,15 @@ If no contacts can be extracted, return:
  */
 router.post(
   '/conversation',
-  jwtCheck,
+  optionalAuth,
   async (req: Request, res: Response): Promise<void> => {
     try {
+      // In production with Auth0, require authentication
+      if (isAuth0Configured() && !req.auth) {
+        res.status(401).json({ success: false, error: 'Authentication required' });
+        return;
+      }
+
       const { transcript, faces, existingContacts } = req.body as {
         transcript: string;
         faces?: DetectedFaceContext[];
@@ -172,21 +394,37 @@ router.post(
         .replace('{faceContext}', faceContext)
         .replace('{transcript}', transcript);
 
-      // Call Gemini
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-2.0-flash',
-        generationConfig: {
-          temperature: 0.3, // Lower temperature for more consistent extraction
-          topP: 0.95,
-          maxOutputTokens: 2048,
-        },
+      logger.info('Calling Gemini for conversation analysis', {
+        transcriptLength: transcript.length,
+        facesCount: faces?.length || 0,
+        promptLength: prompt.length,
+        currentModel: getCurrentModel(),
       });
 
-      const result = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      });
+      // Call Gemini with automatic model fallback
+      const geminiResult = await callGeminiWithFallback(
+        prompt,
+        CONTACT_EXTRACTION_SCHEMA,
+        { temperature: 0.3, maxOutputTokens: 2048 }
+      );
 
-      const responseText = result.response.text().trim();
+      if (!geminiResult.success) {
+        logger.error('Gemini call failed', { error: geminiResult.error });
+        res.status(geminiResult.statusCode).json({
+          success: false,
+          error: geminiResult.error,
+        });
+        return;
+      }
+
+      const responseText = geminiResult.text;
+
+      // Debug logging to see what Gemini returns
+      logger.info('Gemini raw response for conversation analysis', {
+        responseTextLength: responseText.length,
+        responseTextPreview: responseText.substring(0, 500),
+        transcriptPreview: transcript.substring(0, 200),
+      });
 
       // Parse JSON response
       let analysisResult: ConversationAnalysisResult;
@@ -196,7 +434,16 @@ router.post(
           .replace(/```json\n?/g, '')
           .replace(/```\n?/g, '')
           .trim();
+        
+        logger.debug('Cleaned JSON text', { jsonText: jsonText.substring(0, 500) });
+        
         analysisResult = JSON.parse(jsonText);
+        
+        logger.info('Parsed analysis result', {
+          extractedContactsCount: analysisResult.extractedContacts?.length || 0,
+          hasConversationSummary: !!analysisResult.conversationSummary,
+          contacts: analysisResult.extractedContacts?.map(c => ({ name: c.name, confidence: c.confidence })),
+        });
       } catch (parseError) {
         logger.error('Failed to parse Gemini response as JSON', {
           responseText,
@@ -254,9 +501,15 @@ router.post(
  */
 router.post(
   '/quick-name',
-  jwtCheck,
+  optionalAuth,
   async (req: Request, res: Response): Promise<void> => {
     try {
+      // In production with Auth0, require authentication
+      if (isAuth0Configured() && !req.auth) {
+        res.status(401).json({ success: false, error: 'Authentication required' });
+        return;
+      }
+
       const { phrase, context } = req.body as {
         phrase: string;
         context?: string;
@@ -278,43 +531,48 @@ router.post(
         return;
       }
 
-      const prompt = `Extract the person's name from this phrase. The phrase is likely an introduction.
+      const prompt = QUICK_NAME_PROMPT
+        .replace('{phrase}', phrase)
+        .replace('{context}', context ? `Additional context: ${context}` : '');
 
-Phrase: "${phrase}"
-${context ? `Additional context: ${context}` : ''}
-
-Rules:
-- Only extract actual names, not pronouns or common words
-- If multiple names are present, return the most likely person being introduced
-- If no valid name is found, return null
-
-Respond with ONLY a JSON object:
-{
-  "name": "extracted name or null",
-  "confidence": 0.0 to 1.0,
-  "relationship": "if mentioned, e.g. 'friend', 'colleague', or null"
-}`;
-
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-2.0-flash',
-        generationConfig: {
-          temperature: 0.1,
-          maxOutputTokens: 256,
-        },
+      logger.info('Calling Gemini for quick-name extraction', { 
+        phrase,
+        currentModel: getCurrentModel(),
       });
 
-      const result = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      });
+      // Call Gemini with automatic model fallback
+      const geminiResult = await callGeminiWithFallback(
+        prompt,
+        QUICK_NAME_SCHEMA,
+        { temperature: 0.1, maxOutputTokens: 256 }
+      );
 
-      const responseText = result.response.text().trim();
+      if (!geminiResult.success) {
+        // For quick-name, return empty result on failure rather than error
+        logger.warn('Gemini call failed for quick-name', { error: geminiResult.error });
+        res.json({
+          success: true,
+          data: { name: null, confidence: 0, relationship: null },
+        });
+        return;
+      }
+
+      const responseText = geminiResult.text;
+
+      // Debug logging
+      logger.info('Gemini quick-name response', {
+        phrase,
+        responseText,
+      });
 
       try {
-        const jsonText = responseText
-          .replace(/```json\n?/g, '')
-          .replace(/```\n?/g, '')
-          .trim();
-        const parsed = JSON.parse(jsonText);
+        const parsed = JSON.parse(responseText);
+
+        logger.info('Quick name extraction result', {
+          name: parsed.name,
+          confidence: parsed.confidence,
+          relationship: parsed.relationship,
+        });
 
         res.json({
           success: true,
@@ -325,6 +583,7 @@ Respond with ONLY a JSON object:
           },
         });
       } catch {
+        logger.warn('Failed to parse quick-name response', { responseText });
         res.json({
           success: true,
           data: { name: null, confidence: 0, relationship: null },
@@ -346,9 +605,15 @@ Respond with ONLY a JSON object:
  */
 router.post(
   '/conversation-summary',
-  jwtCheck,
+  optionalAuth,
   async (req: Request, res: Response): Promise<void> => {
     try {
+      // In production with Auth0, require authentication
+      if (isAuth0Configured() && !req.auth) {
+        res.status(401).json({ success: false, error: 'Authentication required' });
+        return;
+      }
+
       const { transcript, date, participants } = req.body as {
         transcript: string;
         date?: string;
@@ -371,56 +636,51 @@ router.post(
         return;
       }
 
-      const prompt = `Summarize this conversation for a personal journal entry.
+      const prompt = CONVERSATION_SUMMARY_PROMPT
+        .replace('{dateInfo}', date ? `Date: ${date}` : '')
+        .replace('{participantsInfo}', participants?.length ? `Participants: ${participants.join(', ')}` : '')
+        .replace('{transcript}', transcript);
 
-${date ? `Date: ${date}` : ''}
-${participants?.length ? `Participants: ${participants.join(', ')}` : ''}
-
-Transcript:
-${transcript}
-
-Create a summary that captures:
-1. The main topics discussed
-2. Key decisions or conclusions
-3. Memorable moments or quotes
-4. Any action items or follow-ups mentioned
-
-Respond with ONLY a JSON object:
-{
-  "title": "Short descriptive title for the conversation",
-  "summary": "2-3 sentence summary",
-  "highlights": ["key moment 1", "key moment 2"],
-  "topics": ["topic1", "topic2"],
-  "actionItems": ["action 1", "action 2"],
-  "mood": "overall mood/tone of conversation"
-}`;
-
-      const model = genAI.getGenerativeModel({
-        model: 'gemini-2.0-flash',
-        generationConfig: {
-          temperature: 0.5,
-          maxOutputTokens: 1024,
-        },
+      logger.info('Calling Gemini for conversation summary', {
+        transcriptLength: transcript.length,
+        currentModel: getCurrentModel(),
       });
 
-      const result = await model.generateContent({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      });
+      // Call Gemini with automatic model fallback
+      const geminiResult = await callGeminiWithFallback(
+        prompt,
+        CONVERSATION_SUMMARY_SCHEMA,
+        { temperature: 0.5, maxOutputTokens: 1024 }
+      );
 
-      const responseText = result.response.text().trim();
+      if (!geminiResult.success) {
+        // For summary, return fallback result on failure rather than error
+        logger.warn('Gemini call failed for summary', { error: geminiResult.error });
+        res.json({
+          success: true,
+          data: {
+            title: 'Conversation',
+            summary: transcript.slice(0, 200) + '...',
+            highlights: [],
+            topics: [],
+            actionItems: [],
+            mood: 'neutral',
+          },
+        });
+        return;
+      }
+
+      const responseText = geminiResult.text;
 
       try {
-        const jsonText = responseText
-          .replace(/```json\n?/g, '')
-          .replace(/```\n?/g, '')
-          .trim();
-        const parsed = JSON.parse(jsonText);
+        const parsed = JSON.parse(responseText);
 
         res.json({
           success: true,
           data: parsed,
         });
       } catch {
+        logger.warn('Failed to parse conversation summary response', { responseText });
         res.json({
           success: true,
           data: {
@@ -442,5 +702,85 @@ Respond with ONLY a JSON object:
     }
   }
 );
+
+/**
+ * GET /api/analyze/status
+ * Check the status of the analyze service and Gemini availability
+ * Tests each model in the fallback chain
+ */
+router.get('/status', async (_req: Request, res: Response): Promise<void> => {
+  const status = {
+    service: 'analyze',
+    geminiAvailable: !!genAI,
+    geminiApiKeyConfigured: !!config.geminiApiKey,
+    currentModel: getCurrentModel(),
+    currentModelIndex,
+    availableModels: GEMINI_MODELS,
+    timestamp: new Date().toISOString(),
+  };
+
+  // Test each model in the fallback chain
+  if (genAI) {
+    const modelStatus: Record<string, { working: boolean; response?: string; error?: string }> = {};
+    
+    for (const modelName of GEMINI_MODELS) {
+      try {
+        const model = genAI.getGenerativeModel({
+          model: modelName,
+          generationConfig: {
+            maxOutputTokens: 10,
+          },
+        });
+        
+        const result = await model.generateContent({
+          contents: [{ role: 'user', parts: [{ text: 'Reply with just the word "ok"' }] }],
+        });
+        
+        const response = result.response;
+        const text = response?.text?.() || '';
+        
+        modelStatus[modelName] = {
+          working: true,
+          response: text.substring(0, 50),
+        };
+      } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+        const isRateLimit = isRateLimitError(error);
+        
+        modelStatus[modelName] = {
+          working: false,
+          error: isRateLimit ? 'Rate limited (429)' : errorMessage.substring(0, 100),
+        };
+        
+        logger.warn(`Model ${modelName} status check failed`, { 
+          error: errorMessage,
+          isRateLimit,
+        });
+      }
+    }
+
+    // Find first working model
+    const firstWorkingModel = GEMINI_MODELS.find(m => modelStatus[m]?.working);
+    
+    res.json({
+      success: true,
+      data: {
+        ...status,
+        modelStatus,
+        recommendedModel: firstWorkingModel || null,
+        allModelsRateLimited: !firstWorkingModel,
+      },
+    });
+  } else {
+    res.json({
+      success: true,
+      data: {
+        ...status,
+        modelStatus: {},
+        geminiError: 'Gemini API key not configured',
+      },
+    });
+  }
+});
 
 export default router;
