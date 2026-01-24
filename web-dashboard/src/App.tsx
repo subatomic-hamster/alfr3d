@@ -4,7 +4,8 @@ import {
   VoiceCall, 
   FileSearch, 
   ConversationHistory, 
-  SystemDashboard 
+  SystemDashboard,
+  Chat
 } from '@/components';
 import { 
   ProtectedRoute, 
@@ -12,7 +13,6 @@ import {
   CallbackPage, 
   useAuth 
 } from '@/auth';
-import { useSocket } from '@/hooks/useSocket';
 import { useEffect } from 'react';
 import { socketClient } from '@/lib/socket';
 
@@ -40,9 +40,6 @@ function AppContent() {
       // Don't disconnect on unmount to maintain connection across navigation
     };
   }, [isAuthenticated, isLoading, user, getAccessToken]);
-
-  // Legacy hook for backward compatibility
-  useSocket(user?.auth0Id);
 
   if (isLoading) {
     return (
@@ -94,6 +91,16 @@ function AppContent() {
             <ProtectedRoute>
               <div className="min-h-[calc(100vh-4rem)] md:min-h-screen pb-20 md:pb-0">
                 <SystemDashboard />
+              </div>
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/chat" 
+          element={
+            <ProtectedRoute>
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+                <Chat />
               </div>
             </ProtectedRoute>
           } 

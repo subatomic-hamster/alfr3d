@@ -135,6 +135,7 @@ export interface SocketEvents {
   start_call: { phoneNumber?: string };
   end_call: { callSid: string };
   voice_command: VoiceCommand;
+  send_message: { conversationId: string; content: string };
   
   // Server -> Client
   search_results: SearchResult;
@@ -142,6 +143,7 @@ export interface SocketEvents {
   agent_status: DesktopAgent;
   transcript: { text: string; isFinal: boolean };
   ai_response: { text: string; audioUrl?: string };
+  error: { message: string; code?: string };
 }
 
 // ============ API Responses ============

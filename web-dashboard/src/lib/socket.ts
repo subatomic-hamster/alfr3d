@@ -174,13 +174,14 @@ class SocketClient {
       this.eventHandlers.set(event, new Set());
     }
 
-    this.eventHandlers.get(event)!.add(callback);
+    // Cast to handle generic type inference
+    this.eventHandlers.get(event)!.add(callback as EventCallback<keyof SocketEvents>);
 
     // Return unsubscribe function
     return () => {
       const handlers = this.eventHandlers.get(event);
       if (handlers) {
-        handlers.delete(callback);
+        handlers.delete(callback as EventCallback<keyof SocketEvents>);
       }
     };
   }
@@ -198,6 +199,7 @@ class SocketClient {
       'agent_status',
       'transcript',
       'ai_response',
+      'error',
     ];
 
     events.forEach((event) => {
@@ -243,6 +245,20 @@ class SocketClient {
       params,
       timestamp: new Date().toISOString(),
     });
+  }
+
+  /**
+   * Send a chat message to the AI
+   */
+  sendMessage(conversationId: string, content: string): void {
+    this.emit('send_message', { conversationId, content });
+  }
+
+  /**
+   * Register the current user with the server (for legacy/dev mode)
+   */
+  registerUser(userId: string): void {
+    this.emit('register_user', { userId });
   }
 }
 
