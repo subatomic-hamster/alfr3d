@@ -128,6 +128,41 @@ export interface DesktopAgent {
   systemInfo?: SystemInfo;
 }
 
+// ============ Contacts & Face Recognition ============
+export interface FaceDescriptor {
+  descriptor: number[]; // 128-dimensional face descriptor array
+  capturedAt: string;
+  confidence: number;
+  imageUrl?: string;
+}
+
+export interface Contact {
+  id: string;
+  userId: string;
+  name: string;
+  relationship?: string;
+  notes?: string;
+  faceDescriptors: FaceDescriptor[];
+  lastSeenAt?: string;
+  seenCount: number;
+  metadata?: ContactMetadata;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ContactMetadata {
+  email?: string;
+  phone?: string;
+  organization?: string;
+  tags?: string[];
+}
+
+export interface FaceMatchResult {
+  contact: Contact;
+  distance: number; // Euclidean distance (lower = more similar)
+  confidence: number; // 0-1 confidence score
+}
+
 // ============ Socket Events ============
 export interface ClientToServerEvents {
   // From web clients
