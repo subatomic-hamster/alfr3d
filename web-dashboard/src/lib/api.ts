@@ -15,6 +15,31 @@ interface RequestOptions {
   token?: string | null;
 }
 
+// ============ Transcription Types ============
+
+export interface TranscriptionWord {
+  text: string;
+  start: number | null;
+  end: number | null;
+  type: 'word' | 'spacing' | 'audio_event';
+  speaker_id?: string | null;
+  confidence?: number;
+}
+
+export interface TranscriptionResult {
+  text: string;
+  language_code: string;
+  language_probability: number;
+  words: TranscriptionWord[];
+  transcription_id?: string;
+}
+
+export interface TranscriptionStatus {
+  available: boolean;
+  provider: string;
+  model: string;
+}
+
 // ============ Analysis Types ============
 
 export interface DetectedFaceContext {
@@ -414,6 +439,55 @@ class ApiClient {
     return this.request<ConversationSummaryResult>('/analyze/conversation-summary', {
       method: 'POST',
       body: { transcript, date, participants },
+      token,
+    });
+  }
+
+  // ============ Transcription endpoints ============
+
+  /**
+   * Check if transcription service is available
+   */
+  async getTranscriptionStatus(token?: string): Promise<ApiResponse<TranscriptionStatus>> {
+    return this.request<TranscriptionStatus>('/transcribe/status', { token });
+  }
+
+  /**
+   * Transcribe audio data using ElevenLabs Scribe v2
+   * @param audio - Base64 encoded audio data
+   * @param options - Transcription options
+   */
+  async transcribeAudio(
+    audio: string,
+    options?: {
+      filename?: string;
+      languageCode?: string;
+      diarize?: boolean;
+      numSpeakers?: number;
+      tagAudioEvents?: boolean;
+    },
+    token?: string
+  ): Promise<ApiResponse<TranscriptionResult>> {
+    return this.request<TranscriptionResult>('/transcribe', {
+      method: 'POST',
+      body: { audio, ...options },
+      token,
+    });
+  }
+
+  /**
+   * Transcribe a small audio chunk (optimized for real-time use)
+   * @param audio - Base64 encoded audio data
+   * @param filename - Optional filename for format detection
+   */
+  async transcribeChunk(
+    audio: string,
+    filename?: string,
+    token?: string
+  ): Promise<ApiResponse<{ text: string; words: TranscriptionWord[]; language_code: string }>> {
+    return this.request<{ text: string; words: TranscriptionWord[]; language_code: string }>('/transcribe/chunk', {
+      method: 'POST',
+      body: { audio, filename },
       token,
     });
   }
