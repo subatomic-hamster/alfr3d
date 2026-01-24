@@ -5,7 +5,7 @@ import cors from 'cors';
 
 import config, { validateConfig } from './config/index.js';
 import logger from './lib/logger.js';
-import { connectDatabase } from './lib/database.js';
+import { connectDatabase, isDatabaseConnected } from './lib/database.js';
 import { setupDesktopAgentHandlers } from './handlers/desktopAgent.js';
 import { setupWebClientHandlers } from './handlers/webClient.js';
 import { verifyToken, isAuth0Configured } from './middleware/auth.js';
@@ -56,6 +56,15 @@ async function main() {
     pingInterval: 25000,
   });
 
+  // Connect to database FIRST before setting up routes and socket handlers
+  // This ensures MongoDB is ready before any client connections are processed
+  try {
+    await connectDatabase();
+  } catch (error) {
+    logger.error('Failed to connect to database', error);
+    process.exit(1);
+  }
+
   // REST API routes
   app.use('/api/conversations', conversationsRouter);
   app.use('/api/users', usersRouter);
@@ -102,6 +111,14 @@ async function main() {
         return next(new Error('Invalid token'));
       }
 
+      // Check if database is available before querying
+      if (!isDatabaseConnected()) {
+        logger.warn('Database unavailable - allowing authenticated socket without user lookup');
+        socket.data.auth0Id = payload.sub as string;
+        socket.data.type = 'web';
+        return next();
+      }
+
       // Find or create user by auth0Id
       let user = await User.findOne({ auth0Id: payload.sub }).lean();
 
@@ -130,7 +147,11 @@ async function main() {
       logger.info(`Socket authenticated for user: ${user._id}`);
       next();
     } catch (error) {
-      logger.error('Socket authentication error', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Socket authentication error', { 
+        errorMessage,
+        stack: error instanceof Error ? error.stack : undefined,
+      });
       next(new Error('Authentication failed'));
     }
   });
@@ -156,14 +177,6 @@ async function main() {
       logger.error(`Socket error: ${socket.id}`, error);
     });
   });
-
-  // Connect to database
-  try {
-    await connectDatabase();
-  } catch (error) {
-    logger.error('Failed to connect to database', error);
-    process.exit(1);
-  }
 
   // Start server
   httpServer.listen(config.port, () => {
