@@ -20,17 +20,27 @@ import {
   Cloud,
   CloudOff,
   HardDrive,
+  Sparkles,
+  Brain,
+  ChevronDown,
+  ChevronUp,
+  Building,
+  Tag,
+  CheckCircle,
 } from 'lucide-react';
 import { useFaceDetection, type FaceDetectionOptions } from '@/hooks/useFaceDetection';
 import { useFaceRecognition, type RecognizedFace } from '@/hooks/useFaceRecognition';
-import { useSpeechRecognition } from '@/hooks/useSpeechRecognition';
-import type { Contact } from '@/types';
+import { useElevenLabsTranscription } from '@/hooks/useElevenLabsTranscription';
+import { useConversationAnalysis, type PendingContactSuggestion, type AutoCreatedContact } from '@/hooks/useConversationAnalysis';
+import type { Contact, ContactMetadata } from '@/types';
 import type { StorageMode } from '@/lib/hybridContactService';
+import type { ExtractedContactInfo } from '@/lib/api';
 
 interface AddContactModalProps {
   contacts: Contact[];
   suggestedName?: string;
-  onAddNew: (name: string, metadata?: { relationship?: string; notes?: string }) => void;
+  suggestedMetadata?: Partial<ExtractedContactInfo>;
+  onAddNew: (name: string, metadata?: { relationship?: string; notes?: string; organization?: string; tags?: string[] }) => void;
   onAddToExisting: (contactId: string) => void;
   onClose: () => void;
 }
@@ -38,26 +48,44 @@ interface AddContactModalProps {
 function AddContactModal({
   contacts,
   suggestedName = '',
+  suggestedMetadata,
   onAddNew,
   onAddToExisting,
   onClose,
 }: AddContactModalProps) {
   const [mode, setMode] = useState<'new' | 'existing'>('new');
   const [name, setName] = useState(suggestedName);
-  const [relationship, setRelationship] = useState('');
+  const [relationship, setRelationship] = useState(suggestedMetadata?.relationship || '');
+  const [organization, setOrganization] = useState(suggestedMetadata?.organization || '');
+  const [notes, setNotes] = useState(suggestedMetadata?.notes || '');
   const [selectedContactId, setSelectedContactId] = useState('');
 
-  // Update name when suggestedName changes
+  // Update fields when suggestions change - this is intentional synchronization
+  // of external suggestion state to local form state when modal opens with new suggestion
   useEffect(() => {
     if (suggestedName) {
-      setName(suggestedName);
+      setName(suggestedName); // eslint-disable-line react-hooks/set-state-in-effect
     }
   }, [suggestedName]);
+
+  useEffect(() => {
+    if (suggestedMetadata) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (suggestedMetadata.relationship) setRelationship(suggestedMetadata.relationship);
+      if (suggestedMetadata.organization) setOrganization(suggestedMetadata.organization);
+      if (suggestedMetadata.notes) setNotes(suggestedMetadata.notes);
+    }
+  }, [suggestedMetadata]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (mode === 'new' && name.trim()) {
-      onAddNew(name.trim(), relationship ? { relationship } : undefined);
+      const metadata: { relationship?: string; notes?: string; organization?: string; tags?: string[] } = {};
+      if (relationship) metadata.relationship = relationship;
+      if (notes) metadata.notes = notes;
+      if (organization) metadata.organization = organization;
+      if (suggestedMetadata?.tags) metadata.tags = suggestedMetadata.tags;
+      onAddNew(name.trim(), Object.keys(metadata).length > 0 ? metadata : undefined);
     } else if (mode === 'existing' && selectedContactId) {
       onAddToExisting(selectedContactId);
     }
@@ -128,6 +156,41 @@ function AddContactModal({
                   <option value="other">Other</option>
                 </select>
               </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Organization</label>
+                <input
+                  type="text"
+                  value={organization}
+                  onChange={(e) => setOrganization(e.target.value)}
+                  placeholder="Company, school, etc."
+                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-1">Notes</label>
+                <textarea
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Any notes about this person..."
+                  rows={2}
+                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+                />
+              </div>
+              {suggestedMetadata?.tags && suggestedMetadata.tags.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium mb-1">Tags (AI suggested)</label>
+                  <div className="flex flex-wrap gap-1">
+                    {suggestedMetadata.tags.map((tag, i) => (
+                      <span
+                        key={i}
+                        className="px-2 py-0.5 bg-primary/10 text-primary text-xs rounded-full"
+                      >
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <div>
@@ -239,38 +302,137 @@ function StorageModeIndicator({
 }
 
 /**
- * Extract potential name from speech transcript
- * Looks for patterns like "This is [Name]", "That's [Name]", "Hey [Name]", etc.
+ * Auto-create notification toast
  */
-function extractNameFromSpeech(transcript: string): string | null {
-  const patterns = [
-    /this is (\w+)/i,
-    /that's (\w+)/i,
-    /that is (\w+)/i,
-    /it's (\w+)/i,
-    /meet (\w+)/i,
-    /hey (\w+)/i,
-    /hi (\w+)/i,
-    /hello (\w+)/i,
-    /name is (\w+)/i,
-    /called (\w+)/i,
-    /(\w+) is here/i,
-  ];
+function AutoCreateToast({
+  contact,
+  onDismiss,
+}: {
+  contact: AutoCreatedContact;
+  onDismiss: () => void;
+}) {
+  useEffect(() => {
+    const timer = setTimeout(onDismiss, 5000);
+    return () => clearTimeout(timer);
+  }, [onDismiss]);
 
-  for (const pattern of patterns) {
-    const match = transcript.match(pattern);
-    if (match && match[1]) {
-      // Capitalize first letter
-      const name = match[1].charAt(0).toUpperCase() + match[1].slice(1).toLowerCase();
-      // Filter out common words that aren't names
-      const commonWords = ['the', 'a', 'an', 'my', 'your', 'our', 'that', 'this', 'it'];
-      if (!commonWords.includes(name.toLowerCase())) {
-        return name;
-      }
-    }
-  }
+  return (
+    <div className="flex items-center gap-3 p-3 bg-green-500/10 border border-green-500/30 rounded-lg text-green-600 dark:text-green-400 animate-in slide-in-from-top-2 duration-300">
+      <CheckCircle className="w-5 h-5 shrink-0" />
+      <div className="flex-1">
+        <p className="font-medium text-sm">Contact created automatically</p>
+        <p className="text-xs opacity-80">
+          {contact.name}
+          {contact.relationship && ` (${contact.relationship})`}
+          {' '}— {Math.round(contact.confidence * 100)}% confidence
+        </p>
+      </div>
+      <button onClick={onDismiss} className="p-1 hover:bg-green-500/20 rounded">
+        <X className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}
 
-  return null;
+/**
+ * AI Contact Suggestion Card Component
+ */
+function AISuggestionCard({
+  suggestion,
+  onAccept,
+  onReject,
+  onSelectFace,
+}: {
+  suggestion: PendingContactSuggestion;
+  onAccept: () => void;
+  onReject: () => void;
+  onSelectFace: () => void;
+}) {
+  const [isExpanded, setIsExpanded] = useState(false);
+  const info = suggestion.extractedInfo;
+
+  return (
+    <div className="bg-gradient-to-r from-purple-500/10 to-blue-500/10 border border-purple-500/30 rounded-lg p-3">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Sparkles className="w-4 h-4 text-purple-500 shrink-0" />
+          <div>
+            <p className="font-medium text-sm">{info.name}</p>
+            <p className="text-xs text-muted-foreground">
+              {Math.round(info.confidence * 100)}% confidence
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          <button
+            onClick={onAccept}
+            className="p-1.5 bg-green-500/20 hover:bg-green-500/30 text-green-500 rounded transition-colors"
+            title="Accept suggestion"
+          >
+            <Check className="w-4 h-4" />
+          </button>
+          <button
+            onClick={onReject}
+            className="p-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-500 rounded transition-colors"
+            title="Reject suggestion"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Quick info row */}
+      <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
+        {info.relationship && (
+          <span className="px-2 py-0.5 bg-secondary rounded-full capitalize">
+            {info.relationship}
+          </span>
+        )}
+        {info.organization && (
+          <span className="flex items-center gap-1 px-2 py-0.5 bg-secondary rounded-full">
+            <Building className="w-3 h-3" />
+            {info.organization}
+          </span>
+        )}
+        {info.tags && info.tags.length > 0 && (
+          <span className="flex items-center gap-1 px-2 py-0.5 bg-secondary rounded-full">
+            <Tag className="w-3 h-3" />
+            {info.tags.length} tags
+          </span>
+        )}
+      </div>
+
+      {/* Expandable details */}
+      <button
+        onClick={() => setIsExpanded(!isExpanded)}
+        className="flex items-center gap-1 text-xs text-muted-foreground mt-2 hover:text-foreground transition-colors"
+      >
+        {isExpanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
+        {isExpanded ? 'Hide details' : 'Show details'}
+      </button>
+
+      {isExpanded && (
+        <div className="mt-2 pt-2 border-t border-border/50 text-xs space-y-1">
+          <p className="text-muted-foreground">
+            <span className="font-medium">Why:</span> {info.extractionReason}
+          </p>
+          {info.notes && (
+            <p className="text-muted-foreground">
+              <span className="font-medium">Notes:</span> {info.notes}
+            </p>
+          )}
+          {suggestion.associatedFace && (
+            <button
+              onClick={onSelectFace}
+              className="text-primary hover:underline"
+            >
+              Associate with detected face
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export function FaceRecognition() {
@@ -284,10 +446,16 @@ export function FaceRecognition() {
   const [showSettings, setShowSettings] = useState(false);
   const [selectedFace, setSelectedFace] = useState<RecognizedFace | null>(null);
   const [suggestedName, setSuggestedName] = useState('');
+  const [suggestedMetadata, setSuggestedMetadata] = useState<Partial<ExtractedContactInfo> | undefined>();
   const [showTranscript, setShowTranscript] = useState(true);
+  const [showAISuggestions, setShowAISuggestions] = useState(true);
   const [showDataTools, setShowDataTools] = useState(false);
+  const [autoCreateToasts, setAutoCreateToasts] = useState<AutoCreatedContact[]>([]);
   const canvasOverlayRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  
+  // Ref to track faces for auto-create callback
+  const recognizedFacesRef = useRef<RecognizedFace[]>([]);
 
   const {
     videoRef,
@@ -319,8 +487,12 @@ export function FaceRecognition() {
   } = useFaceRecognition();
 
   const {
-    isSupported: isSpeechSupported,
+    isAvailable: isSpeechAvailable,
+    isCheckingAvailability,
     isListening,
+    isTranscribing,
+    isSpeechDetected,
+    audioLevel,
     transcript,
     transcriptHistory,
     error: speechError,
@@ -328,10 +500,100 @@ export function FaceRecognition() {
     stopListening,
     toggleListening,
     clearTranscripts,
-  } = useSpeechRecognition({
-    continuous: true,
-    interimResults: true,
-    autoRestart: true,
+  } = useElevenLabsTranscription({
+    transcriptionIntervalMs: 3000,
+    minAudioDurationMs: 1000,
+    enableVAD: true,
+    vadThreshold: 0.015,
+    minSpeechDurationMs: 500,
+  });
+
+  /**
+   * Callback to auto-create a contact when AI extracts a name with high confidence
+   * This finds the face by ID and creates the contact using the face recognition hook
+   */
+  const handleAutoCreateContact = useCallback(
+    async (
+      faceId: string,
+      name: string,
+      metadata?: { relationship?: string; notes?: string; organization?: string; tags?: string[] }
+    ): Promise<boolean> => {
+      // Find the face in current recognized faces
+      const face = recognizedFacesRef.current.find(f => f.id === faceId);
+      
+      if (!face || !face.descriptor) {
+        console.warn(`Auto-create: Face ${faceId} not found or has no descriptor`);
+        return false;
+      }
+
+      // Check if face already has a contact
+      if (face.contact) {
+        console.warn(`Auto-create: Face ${faceId} already has contact ${face.contact.name}`);
+        return false;
+      }
+
+      // Build metadata for contact creation
+      const contactMetadata: { relationship?: string; notes?: string; metadata?: ContactMetadata } = {};
+      if (metadata?.relationship) contactMetadata.relationship = metadata.relationship;
+      if (metadata?.notes) contactMetadata.notes = metadata.notes;
+      if (metadata?.organization || metadata?.tags) {
+        contactMetadata.metadata = {};
+        if (metadata.organization) contactMetadata.metadata.organization = metadata.organization;
+        if (metadata.tags) contactMetadata.metadata.tags = metadata.tags;
+      }
+
+      // Create the contact
+      const contact = await addContact(
+        face,
+        name,
+        Object.keys(contactMetadata).length > 0 ? contactMetadata : undefined
+      );
+
+      return !!contact;
+    },
+    [addContact]
+  );
+
+  /**
+   * Callback when a contact is auto-created - shows toast notification
+   */
+  const handleContactAutoCreated = useCallback((contact: AutoCreatedContact) => {
+    setAutoCreateToasts(prev => [...prev, contact]);
+  }, []);
+
+  /**
+   * Dismiss a toast notification
+   */
+  const dismissToast = useCallback((faceId: string) => {
+    setAutoCreateToasts(prev => prev.filter(t => t.faceId !== faceId));
+  }, []);
+
+  // Conversation analysis hook for AI-powered contact extraction
+  const {
+    isAnalyzing,
+    pendingSuggestions,
+    // autoCreatedContacts - available but not currently displayed
+    error: analysisError,
+    transcriptBuffer,
+    addTranscript,
+    updateFaces,
+    updateExistingContacts,
+    acceptSuggestion,
+    rejectSuggestion,
+    clearSuggestions,
+    clearBuffer,
+    clearError: clearAnalysisError,
+    clearAutoCreated,
+  } = useConversationAnalysis({
+    minTranscriptLength: 30,
+    analysisDebounceMs: 3000,
+    enableQuickNameExtraction: true,
+    analyzeOnSilence: true,
+    silenceThresholdMs: 4000,
+    enableAutoCreate: true,
+    autoCreateThreshold: 0.7,
+    onAutoCreateContact: handleAutoCreateContact,
+    onContactAutoCreated: handleContactAutoCreated,
   });
 
   // Process detected faces through recognition
@@ -341,25 +603,46 @@ export function FaceRecognition() {
     }
   }, [detectedFaces, isWebcamActive, recognizeFaces]);
 
-  // Watch for speech that mentions names when there's an unknown face
+  // Keep recognizedFacesRef updated for auto-create callback
   useEffect(() => {
-    if (!transcript || !isListening) return;
+    recognizedFacesRef.current = recognizedFaces;
+  }, [recognizedFaces]);
 
-    const unknownFaces = recognizedFaces.filter((f) => !f.contact && f.descriptor);
-    if (unknownFaces.length === 0) return;
+  // Keep conversation analysis updated with current faces
+  useEffect(() => {
+    updateFaces(recognizedFaces);
+  }, [recognizedFaces, updateFaces]);
 
-    // Try to extract a name from the transcript
-    const extractedName = extractNameFromSpeech(transcript);
-    if (extractedName) {
-      console.log('Detected potential name in speech:', extractedName);
-      setSuggestedName(extractedName);
+  // Keep conversation analysis updated with existing contacts
+  useEffect(() => {
+    updateExistingContacts(contacts);
+  }, [contacts, updateExistingContacts]);
 
-      // If there's exactly one unknown face, auto-select it
-      if (unknownFaces.length === 1 && !selectedFace) {
-        setSelectedFace(unknownFaces[0]);
-      }
+  // Feed transcript to conversation analysis
+  useEffect(() => {
+    if (transcript && isListening) {
+      // Add interim transcript
+      addTranscript(transcript, false);
     }
-  }, [transcript, isListening, recognizedFaces, selectedFace]);
+  }, [transcript, isListening, addTranscript]);
+
+  // Feed final transcripts to conversation analysis
+  useEffect(() => {
+    const lastHistory = transcriptHistory[transcriptHistory.length - 1];
+    if (lastHistory && lastHistory.isFinal) {
+      addTranscript(lastHistory.transcript, true);
+    }
+  }, [transcriptHistory, addTranscript]);
+
+  // Clear transcript buffer when camera stops
+  useEffect(() => {
+    if (!isWebcamActive) {
+      clearBuffer();
+      clearSuggestions();
+      clearAutoCreated();
+      setAutoCreateToasts([]); // eslint-disable-line react-hooks/set-state-in-effect
+    }
+  }, [isWebcamActive, clearBuffer, clearSuggestions, clearAutoCreated]);
 
   // Draw recognition results on overlay canvas
   useEffect(() => {
@@ -419,20 +702,32 @@ export function FaceRecognition() {
       stopListening();
     } else {
       await startDetection();
-      // Auto-start speech recognition if supported
-      if (isSpeechSupported) {
+      // Auto-start speech recognition if available
+      if (isSpeechAvailable) {
         startListening();
       }
     }
-  }, [isWebcamActive, startDetection, stopDetection, isSpeechSupported, startListening, stopListening]);
+  }, [isWebcamActive, startDetection, stopDetection, isSpeechAvailable, startListening, stopListening]);
 
   const handleAddContact = useCallback(
-    async (name: string, metadata?: { relationship?: string; notes?: string }) => {
+    async (name: string, metadata?: { relationship?: string; notes?: string; organization?: string; tags?: string[] }) => {
       if (!selectedFace) return;
-      const contact = await addContact(selectedFace, name, metadata);
+      
+      // Convert to the format expected by addContact
+      const contactMetadata: { relationship?: string; notes?: string; metadata?: ContactMetadata } = {};
+      if (metadata?.relationship) contactMetadata.relationship = metadata.relationship;
+      if (metadata?.notes) contactMetadata.notes = metadata.notes;
+      if (metadata?.organization || metadata?.tags) {
+        contactMetadata.metadata = {};
+        if (metadata.organization) contactMetadata.metadata.organization = metadata.organization;
+        if (metadata.tags) contactMetadata.metadata.tags = metadata.tags;
+      }
+      
+      const contact = await addContact(selectedFace, name, Object.keys(contactMetadata).length > 0 ? contactMetadata : undefined);
       if (contact) {
         setSelectedFace(null);
         setSuggestedName('');
+        setSuggestedMetadata(undefined);
       }
     },
     [selectedFace, addContact]
@@ -453,6 +748,7 @@ export function FaceRecognition() {
   const handleCloseModal = useCallback(() => {
     setSelectedFace(null);
     setSuggestedName('');
+    setSuggestedMetadata(undefined);
   }, []);
 
   const handleExport = useCallback(() => {
@@ -495,7 +791,41 @@ export function FaceRecognition() {
     }
   }, [clearLocalContacts]);
 
-  const error = detectionError || recognitionError || speechError;
+  // Handle accepting an AI suggestion
+  const handleAcceptSuggestion = useCallback((suggestion: PendingContactSuggestion) => {
+    const info = acceptSuggestion(suggestion.id);
+    if (info) {
+      setSuggestedName(info.name);
+      setSuggestedMetadata(info);
+      
+      // If suggestion has an associated face, use it; otherwise use first unknown face
+      if (suggestion.associatedFace) {
+        setSelectedFace(suggestion.associatedFace);
+      } else {
+        const unknownFace = recognizedFaces.find(f => !f.contact && f.descriptor);
+        if (unknownFace) {
+          setSelectedFace(unknownFace);
+        }
+      }
+    }
+  }, [acceptSuggestion, recognizedFaces]);
+
+  // Handle rejecting an AI suggestion
+  const handleRejectSuggestion = useCallback((suggestionId: string) => {
+    rejectSuggestion(suggestionId);
+  }, [rejectSuggestion]);
+
+  // Handle selecting face from suggestion
+  const handleSelectFaceFromSuggestion = useCallback((suggestion: PendingContactSuggestion) => {
+    if (suggestion.associatedFace) {
+      setSuggestedName(suggestion.extractedInfo.name);
+      setSuggestedMetadata(suggestion.extractedInfo);
+      setSelectedFace(suggestion.associatedFace);
+      acceptSuggestion(suggestion.id);
+    }
+  }, [acceptSuggestion]);
+
+  const error = detectionError || recognitionError || speechError || analysisError;
   const knownFaces = recognizedFaces.filter((f) => f.contact);
   const unknownFaces = recognizedFaces.filter((f) => !f.contact);
 
@@ -673,8 +1003,14 @@ export function FaceRecognition() {
               <AlertCircle className="w-5 h-5 shrink-0" />
               <p className="text-sm">{error}</p>
             </div>
-            {(recognitionError || speechError) && (
-              <button onClick={clearError} className="p-1 hover:bg-destructive/20 rounded">
+            {(recognitionError || speechError || analysisError) && (
+              <button 
+                onClick={() => {
+                  clearError();
+                  clearAnalysisError();
+                }} 
+                className="p-1 hover:bg-destructive/20 rounded"
+              >
                 <X className="w-4 h-4" />
               </button>
             )}
@@ -688,6 +1024,19 @@ export function FaceRecognition() {
             <p className="text-sm">
               Database not connected. Contacts are being saved locally in your browser.
             </p>
+          </div>
+        )}
+
+        {/* Auto-create toast notifications */}
+        {autoCreateToasts.length > 0 && (
+          <div className="space-y-2">
+            {autoCreateToasts.map((toast) => (
+              <AutoCreateToast
+                key={toast.faceId}
+                contact={toast}
+                onDismiss={() => dismissToast(toast.faceId)}
+              />
+            ))}
           </div>
         )}
 
@@ -727,8 +1076,23 @@ export function FaceRecognition() {
                 {/* Speech indicator overlay */}
                 {isWebcamActive && isListening && (
                   <div className="absolute top-4 right-4 flex items-center gap-2 bg-black/60 px-3 py-2 rounded-full">
-                    <div className="w-3 h-3 bg-red-500 rounded-full animate-pulse" />
-                    <span className="text-white text-sm">Listening...</span>
+                    <div className={`w-3 h-3 rounded-full ${
+                      isTranscribing ? 'bg-yellow-500' : 
+                      isSpeechDetected ? 'bg-green-500' : 
+                      'bg-red-500'
+                    } animate-pulse`} />
+                    <span className="text-white text-sm">
+                      {isTranscribing ? 'Transcribing...' : isSpeechDetected ? 'Speaking...' : 'Waiting for speech...'}
+                    </span>
+                    {/* Audio level indicator */}
+                    <div className="w-16 h-2 bg-gray-700 rounded-full overflow-hidden">
+                      <div 
+                        className={`h-full transition-all duration-75 ${
+                          isSpeechDetected ? 'bg-green-500' : 'bg-gray-500'
+                        }`}
+                        style={{ width: `${Math.min(audioLevel * 500, 100)}%` }}
+                      />
+                    </div>
                   </div>
                 )}
               </div>
@@ -758,7 +1122,7 @@ export function FaceRecognition() {
                 </button>
 
                 {/* Speech controls */}
-                {isSpeechSupported && isWebcamActive && (
+                {isSpeechAvailable && isWebcamActive && (
                   <button
                     onClick={toggleListening}
                     className={`flex items-center gap-2 px-4 py-3 rounded-lg font-medium transition-colors ${
@@ -811,6 +1175,33 @@ export function FaceRecognition() {
                 </div>
               )}
 
+              {/* Speech Recognition Debug Panel */}
+              {isWebcamActive && (
+                <div className="w-full max-w-2xl bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
+                  <h4 className="text-sm font-medium text-blue-600 mb-2">ElevenLabs Transcription</h4>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div>Service Available: <span className={isSpeechAvailable ? 'text-green-500' : 'text-red-500'}>{isCheckingAvailability ? 'Checking...' : isSpeechAvailable ? 'Yes' : 'No'}</span></div>
+                    <div>Is Listening: <span className={isListening ? 'text-green-500' : 'text-red-500'}>{isListening ? 'Yes' : 'No'}</span></div>
+                    <div>Is Transcribing: <span className={isTranscribing ? 'text-yellow-500' : 'text-muted-foreground'}>{isTranscribing ? 'Yes' : 'No'}</span></div>
+                    <div>Transcript Count: <span className="text-foreground">{transcriptHistory.length}</span></div>
+                    <div className="col-span-2">Current Transcript: <span className="text-foreground">{transcript || '(empty)'}</span></div>
+                    <div className="col-span-2">Analysis Buffer: <span className="text-foreground">{transcriptBuffer?.slice(0, 50) || '(empty)'}{transcriptBuffer && transcriptBuffer.length > 50 ? '...' : ''}</span></div>
+                    <div>AI Analyzing: <span className={isAnalyzing ? 'text-yellow-500' : 'text-muted-foreground'}>{isAnalyzing ? 'Yes' : 'No'}</span></div>
+                    <div>Pending Suggestions: <span className="text-foreground">{pendingSuggestions.length}</span></div>
+                  </div>
+                  {speechError && (
+                    <p className="text-xs text-red-500 mt-2">
+                      Error: {speechError}
+                    </p>
+                  )}
+                  {!isSpeechAvailable && !isCheckingAvailability && (
+                    <p className="text-xs text-yellow-500 mt-2">
+                      ElevenLabs service not available. Check server configuration.
+                    </p>
+                  )}
+                </div>
+              )}
+
               {/* Speech transcript display */}
               {isWebcamActive && showTranscript && (transcriptHistory.length > 0 || transcript) && (
                 <div className="w-full max-w-2xl bg-card border border-border rounded-lg p-4">
@@ -818,6 +1209,9 @@ export function FaceRecognition() {
                     <h4 className="text-sm font-medium flex items-center gap-2">
                       <Mic className="w-4 h-4" />
                       Speech Transcript
+                      {isTranscribing && (
+                        <span className="text-xs text-yellow-500 animate-pulse">transcribing...</span>
+                      )}
                     </h4>
                     <button
                       onClick={clearTranscripts}
@@ -833,72 +1227,139 @@ export function FaceRecognition() {
                       </p>
                     ))}
                     {transcript && (
-                      <p className="text-foreground font-medium animate-pulse">{transcript}</p>
+                      <p className="text-foreground font-medium">{transcript}</p>
                     )}
                   </div>
-                  {!isSpeechSupported && (
+                  {!isSpeechAvailable && !isCheckingAvailability && (
                     <p className="text-xs text-yellow-500 mt-2">
-                      Speech recognition not supported in this browser
+                      ElevenLabs transcription not available
                     </p>
                   )}
                   <p className="text-xs text-muted-foreground mt-2">
-                    Tip: Say "This is [Name]" or "Meet [Name]" to quickly add a contact
+                    <span className="text-green-500">✨ Auto-create enabled:</span> Say "This is [Name]" or "My name is [Name]" to automatically create contacts
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Sidebar - Face list */}
-            {isWebcamActive && recognizedFaces.length > 0 && (
+            {/* Sidebar - Face list and AI Suggestions */}
+            {isWebcamActive && (
               <div className="lg:w-80 space-y-4">
-                <h3 className="text-sm font-medium">Detected Faces</h3>
-                <div className="space-y-2 max-h-96 overflow-auto">
-                  {recognizedFaces.map((face, index) => (
-                    <div
-                      key={face.id}
-                      className={`p-3 border rounded-lg text-sm ${
-                        face.contact
-                          ? 'bg-green-500/10 border-green-500/30'
-                          : 'bg-yellow-500/10 border-yellow-500/30'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <User
-                            className={`w-4 h-4 ${face.contact ? 'text-green-500' : 'text-yellow-500'}`}
-                          />
-                          <span className="font-medium">
-                            {face.contact?.name || `Unknown #${index + 1}`}
-                          </span>
-                        </div>
-                        {!face.contact && face.descriptor && (
-                          <button
-                            onClick={() => {
-                              setSelectedFace(face);
-                            }}
-                            className="p-1 hover:bg-primary/20 rounded text-primary"
-                            title="Add as contact"
-                          >
-                            <UserPlus className="w-4 h-4" />
-                          </button>
+                {/* AI Suggestions Panel - Only shows for low-confidence suggestions not auto-created */}
+                {(pendingSuggestions.length > 0 || isAnalyzing) && showAISuggestions && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-medium flex items-center gap-2">
+                        <Brain className="w-4 h-4 text-purple-500" />
+                        Review Suggestions
+                        {isAnalyzing && (
+                          <Loader2 className="w-3 h-3 animate-spin text-purple-500" />
                         )}
-                      </div>
-                      <div className="mt-1 text-xs text-muted-foreground">
-                        {face.contact && face.matchConfidence && (
-                          <span className="text-green-500">
-                            Match: {Math.round(face.matchConfidence * 100)}%
-                          </span>
-                        )}
-                        {face.contact?.relationship && (
-                          <span className="ml-2 capitalize">{face.contact.relationship}</span>
-                        )}
-                        {!face.contact && (
-                          <span className="text-yellow-500">Click + to add as contact</span>
-                        )}
-                      </div>
+                      </h3>
+                      <button
+                        onClick={() => setShowAISuggestions(false)}
+                        className="text-xs text-muted-foreground hover:text-foreground"
+                      >
+                        Hide
+                      </button>
                     </div>
-                  ))}
-                </div>
+
+                    <p className="text-xs text-muted-foreground">
+                      Lower confidence extractions for manual review
+                    </p>
+                    
+                    {pendingSuggestions.length > 0 ? (
+                      <div className="space-y-2 max-h-64 overflow-auto">
+                        {pendingSuggestions.map((suggestion) => (
+                          <AISuggestionCard
+                            key={suggestion.id}
+                            suggestion={suggestion}
+                            onAccept={() => handleAcceptSuggestion(suggestion)}
+                            onReject={() => handleRejectSuggestion(suggestion.id)}
+                            onSelectFace={() => handleSelectFaceFromSuggestion(suggestion)}
+                          />
+                        ))}
+                      </div>
+                    ) : isAnalyzing ? (
+                      <div className="p-3 bg-purple-500/10 border border-purple-500/20 rounded-lg text-center">
+                        <p className="text-xs text-muted-foreground">
+                          Analyzing conversation...
+                        </p>
+                      </div>
+                    ) : null}
+                    
+                    {transcriptBuffer && (
+                      <p className="text-xs text-muted-foreground">
+                        Buffered: {transcriptBuffer.length} chars
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Show AI toggle when hidden but there are suggestions */}
+                {!showAISuggestions && pendingSuggestions.length > 0 && (
+                  <button
+                    onClick={() => setShowAISuggestions(true)}
+                    className="w-full flex items-center justify-center gap-2 p-2 bg-purple-500/10 border border-purple-500/30 rounded-lg text-purple-500 text-sm hover:bg-purple-500/20 transition-colors"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {pendingSuggestions.length} AI suggestion{pendingSuggestions.length > 1 ? 's' : ''}
+                  </button>
+                )}
+
+                {/* Detected Faces */}
+                {recognizedFaces.length > 0 && (
+                  <>
+                    <h3 className="text-sm font-medium">Detected Faces</h3>
+                    <div className="space-y-2 max-h-96 overflow-auto">
+                      {recognizedFaces.map((face, index) => (
+                        <div
+                          key={face.id}
+                          className={`p-3 border rounded-lg text-sm ${
+                            face.contact
+                              ? 'bg-green-500/10 border-green-500/30'
+                              : 'bg-yellow-500/10 border-yellow-500/30'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                              <User
+                                className={`w-4 h-4 ${face.contact ? 'text-green-500' : 'text-yellow-500'}`}
+                              />
+                              <span className="font-medium">
+                                {face.contact?.name || `Unknown #${index + 1}`}
+                              </span>
+                            </div>
+                            {!face.contact && face.descriptor && (
+                              <button
+                                onClick={() => {
+                                  setSelectedFace(face);
+                                }}
+                                className="p-1 hover:bg-primary/20 rounded text-primary"
+                                title="Add as contact"
+                              >
+                                <UserPlus className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="mt-1 text-xs text-muted-foreground">
+                            {face.contact && face.matchConfidence && (
+                              <span className="text-green-500">
+                                Match: {Math.round(face.matchConfidence * 100)}%
+                              </span>
+                            )}
+                            {face.contact?.relationship && (
+                              <span className="ml-2 capitalize">{face.contact.relationship}</span>
+                            )}
+                            {!face.contact && (
+                              <span className="text-yellow-500">Click + to add as contact</span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>
@@ -910,6 +1371,7 @@ export function FaceRecognition() {
         <AddContactModal
           contacts={contacts}
           suggestedName={suggestedName}
+          suggestedMetadata={suggestedMetadata}
           onAddNew={handleAddContact}
           onAddToExisting={handleAddToExisting}
           onClose={handleCloseModal}

@@ -186,8 +186,47 @@ export function useFaceRecognition(
         })
       );
 
-      setRecognizedFaces(recognized);
-      return recognized;
+      // Deduplicate: if multiple faces match the same contact, keep only the best match
+      const contactToFaces = new Map<string, RecognizedFace[]>();
+      const unrecognizedFaces: RecognizedFace[] = [];
+
+      for (const face of recognized) {
+        if (face.contact) {
+          const contactId = face.contact.id;
+          if (!contactToFaces.has(contactId)) {
+            contactToFaces.set(contactId, []);
+          }
+          contactToFaces.get(contactId)!.push(face);
+        } else {
+          unrecognizedFaces.push(face);
+        }
+      }
+
+      // For each contact, keep only the face with the highest confidence
+      const deduplicatedFaces: RecognizedFace[] = [];
+      for (const [, faces] of contactToFaces) {
+        if (faces.length === 1) {
+          deduplicatedFaces.push(faces[0]);
+        } else {
+          // Sort by confidence (descending) and keep the best match
+          faces.sort((a, b) => (b.matchConfidence || 0) - (a.matchConfidence || 0));
+          const bestMatch = faces[0];
+          deduplicatedFaces.push(bestMatch);
+          
+          // Convert other matches to unrecognized faces (remove contact info)
+          for (let i = 1; i < faces.length; i++) {
+            const demotedFace = { ...faces[i] };
+            delete demotedFace.contact;
+            delete demotedFace.matchConfidence;
+            delete demotedFace.matchDistance;
+            unrecognizedFaces.push(demotedFace);
+          }
+        }
+      }
+
+      const finalResult = [...deduplicatedFaces, ...unrecognizedFaces];
+      setRecognizedFaces(finalResult);
+      return finalResult;
     },
     [matchThreshold, autoRecordSeen, seenDebounceMs]
   );

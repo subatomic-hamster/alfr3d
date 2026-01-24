@@ -123,7 +123,7 @@ export function useSpeechRecognition(
   useEffect(() => {
     const SpeechRecognitionAPI =
       window.SpeechRecognition || window.webkitSpeechRecognition;
-    setIsSupported(!!SpeechRecognitionAPI);
+    setIsSupported(!!SpeechRecognitionAPI); // eslint-disable-line react-hooks/set-state-in-effect
 
     if (SpeechRecognitionAPI) {
       const recognition = new SpeechRecognitionAPI();
@@ -167,7 +167,7 @@ export function useSpeechRecognition(
             if (autoRestart && shouldRestartRef.current) {
               try {
                 recognition.start();
-              } catch (err) {
+              } catch {
                 // Ignore
               }
             }
@@ -226,7 +226,7 @@ export function useSpeechRecognition(
         shouldRestartRef.current = false;
         try {
           recognitionRef.current.stop();
-        } catch (err) {
+        } catch {
           // Ignore
         }
       }
@@ -262,7 +262,7 @@ export function useSpeechRecognition(
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
-      } catch (err) {
+      } catch {
         // Ignore
       }
     }

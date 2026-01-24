@@ -15,6 +15,77 @@ interface RequestOptions {
   token?: string | null;
 }
 
+// ============ Transcription Types ============
+
+export interface TranscriptionWord {
+  text: string;
+  start: number | null;
+  end: number | null;
+  type: 'word' | 'spacing' | 'audio_event';
+  speaker_id?: string | null;
+  confidence?: number;
+}
+
+export interface TranscriptionResult {
+  text: string;
+  language_code: string;
+  language_probability: number;
+  words: TranscriptionWord[];
+  transcription_id?: string;
+}
+
+export interface TranscriptionStatus {
+  available: boolean;
+  provider: string;
+  model: string;
+}
+
+// ============ Analysis Types ============
+
+export interface DetectedFaceContext {
+  faceId: string;
+  isRecognized: boolean;
+  contactName?: string;
+  confidence: number;
+  speakingProbability?: number;
+}
+
+export interface ExtractedContactInfo {
+  name: string;
+  confidence: number;
+  relationship?: string;
+  organization?: string;
+  email?: string;
+  phone?: string;
+  notes?: string;
+  tags?: string[];
+  associatedFaceId?: string;
+  extractionReason: string;
+}
+
+export interface ConversationAnalysisResult {
+  extractedContacts: ExtractedContactInfo[];
+  conversationSummary?: string;
+  topics?: string[];
+  sentiment?: 'positive' | 'neutral' | 'negative';
+  actionItems?: string[];
+}
+
+export interface QuickNameResult {
+  name: string | null;
+  confidence: number;
+  relationship?: string | null;
+}
+
+export interface ConversationSummaryResult {
+  title: string;
+  summary: string;
+  highlights: string[];
+  topics: string[];
+  actionItems: string[];
+  mood: string;
+}
+
 class ApiClient {
   private token: string | null = null;
 
@@ -319,6 +390,104 @@ class ApiClient {
   async recordContactSeen(contactId: string, token?: string): Promise<ApiResponse<Contact>> {
     return this.request<Contact>(`/contacts/${contactId}/seen`, {
       method: 'POST',
+      token,
+    });
+  }
+
+  // ============ Analyze endpoints ============
+
+  /**
+   * Analyze a conversation transcript to extract contact information
+   */
+  async analyzeConversation(
+    transcript: string,
+    faces?: DetectedFaceContext[],
+    existingContacts?: { id: string; name: string }[],
+    token?: string
+  ): Promise<ApiResponse<ConversationAnalysisResult>> {
+    return this.request<ConversationAnalysisResult>('/analyze/conversation', {
+      method: 'POST',
+      body: { transcript, faces, existingContacts },
+      token,
+    });
+  }
+
+  /**
+   * Quick extraction of a name from a short phrase
+   */
+  async extractQuickName(
+    phrase: string,
+    context?: string,
+    token?: string
+  ): Promise<ApiResponse<QuickNameResult>> {
+    return this.request<QuickNameResult>('/analyze/quick-name', {
+      method: 'POST',
+      body: { phrase, context },
+      token,
+    });
+  }
+
+  /**
+   * Generate a summary of a conversation for journal/highlights
+   */
+  async generateConversationSummary(
+    transcript: string,
+    date?: string,
+    participants?: string[],
+    token?: string
+  ): Promise<ApiResponse<ConversationSummaryResult>> {
+    return this.request<ConversationSummaryResult>('/analyze/conversation-summary', {
+      method: 'POST',
+      body: { transcript, date, participants },
+      token,
+    });
+  }
+
+  // ============ Transcription endpoints ============
+
+  /**
+   * Check if transcription service is available
+   */
+  async getTranscriptionStatus(token?: string): Promise<ApiResponse<TranscriptionStatus>> {
+    return this.request<TranscriptionStatus>('/transcribe/status', { token });
+  }
+
+  /**
+   * Transcribe audio data using ElevenLabs Scribe v2
+   * @param audio - Base64 encoded audio data
+   * @param options - Transcription options
+   */
+  async transcribeAudio(
+    audio: string,
+    options?: {
+      filename?: string;
+      languageCode?: string;
+      diarize?: boolean;
+      numSpeakers?: number;
+      tagAudioEvents?: boolean;
+    },
+    token?: string
+  ): Promise<ApiResponse<TranscriptionResult>> {
+    return this.request<TranscriptionResult>('/transcribe', {
+      method: 'POST',
+      body: { audio, ...options },
+      token,
+    });
+  }
+
+  /**
+   * Transcribe a small audio chunk (optimized for real-time use)
+   * @param audio - Base64 encoded audio data
+   * @param filename - Optional filename for format detection
+   */
+  async transcribeChunk(
+    audio: string,
+    filename?: string,
+    token?: string
+  ): Promise<ApiResponse<{ text: string; words: TranscriptionWord[]; language_code: string }>> {
+    return this.request<{ text: string; words: TranscriptionWord[]; language_code: string }>('/transcribe/chunk', {
+      method: 'POST',
+      body: { audio, filename },
       token,
     });
   }
