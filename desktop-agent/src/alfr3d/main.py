@@ -11,7 +11,7 @@ def main() -> None:
     import asyncio
 
     # Now import the rest after asyncio is ready
-    from .logging import setup_logging
+    from .logger import setup_logging
 
     setup_logging()
 
