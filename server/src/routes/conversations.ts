@@ -1,10 +1,35 @@
 import { Router, Request, Response } from 'express';
 import { Conversation, User } from '../models/index.js';
 import logger from '../lib/logger.js';
+import { isDatabaseConnected } from '../lib/database.js';
 import { jwtCheck, getUserFromRequest } from '../middleware/auth.js';
 import type { ApiResponse, Conversation as ConversationType } from '../types/index.js';
 
 const router = Router();
+
+/**
+ * Helper to serialize error for logging
+ */
+function serializeError(error: unknown): { message: string; name?: string } {
+  if (error instanceof Error) {
+    return { message: error.message, name: error.name };
+  }
+  return { message: String(error) };
+}
+
+/**
+ * Middleware to check database availability
+ */
+function requireDatabase(req: Request, res: Response, next: () => void) {
+  if (!isDatabaseConnected()) {
+    res.status(503).json({ 
+      success: false, 
+      error: 'Database unavailable. Please try again later.' 
+    });
+    return;
+  }
+  next();
+}
 
 /**
  * Helper to get user's MongoDB ID from Auth0 ID
@@ -21,7 +46,7 @@ async function getUserIdFromAuth(req: Request): Promise<string | null> {
  * GET /api/conversations
  * Get all conversations for the authenticated user
  */
-router.get('/', jwtCheck, async (req: Request, res: Response) => {
+router.get('/', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const userId = await getUserIdFromAuth(req);
     if (!userId) {
@@ -60,7 +85,7 @@ router.get('/', jwtCheck, async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    logger.error('Get conversations error', error);
+    logger.error('Get conversations error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to get conversations' });
   }
 });
@@ -69,7 +94,7 @@ router.get('/', jwtCheck, async (req: Request, res: Response) => {
  * GET /api/conversations/:conversationId
  * Get single conversation (requires ownership)
  */
-router.get('/:conversationId', jwtCheck, async (req: Request, res: Response) => {
+router.get('/:conversationId', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const userId = await getUserIdFromAuth(req);
     if (!userId) {
@@ -112,7 +137,7 @@ router.get('/:conversationId', jwtCheck, async (req: Request, res: Response) => 
 
     res.json(response);
   } catch (error) {
-    logger.error('Get conversation error', error);
+    logger.error('Get conversation error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to get conversation' });
   }
 });
@@ -121,7 +146,7 @@ router.get('/:conversationId', jwtCheck, async (req: Request, res: Response) => 
  * POST /api/conversations
  * Create new conversation for authenticated user
  */
-router.post('/', jwtCheck, async (req: Request, res: Response) => {
+router.post('/', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const userId = await getUserIdFromAuth(req);
     if (!userId) {
@@ -157,7 +182,7 @@ router.post('/', jwtCheck, async (req: Request, res: Response) => {
 
     res.status(201).json(response);
   } catch (error) {
-    logger.error('Create conversation error', error);
+    logger.error('Create conversation error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to create conversation' });
   }
 });
@@ -166,7 +191,7 @@ router.post('/', jwtCheck, async (req: Request, res: Response) => {
  * DELETE /api/conversations/:conversationId
  * Delete conversation (requires ownership)
  */
-router.delete('/:conversationId', jwtCheck, async (req: Request, res: Response) => {
+router.delete('/:conversationId', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const userId = await getUserIdFromAuth(req);
     if (!userId) {
@@ -188,7 +213,7 @@ router.delete('/:conversationId', jwtCheck, async (req: Request, res: Response) 
 
     res.json({ success: true });
   } catch (error) {
-    logger.error('Delete conversation error', error);
+    logger.error('Delete conversation error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to delete conversation' });
   }
 });
@@ -199,7 +224,7 @@ router.delete('/:conversationId', jwtCheck, async (req: Request, res: Response) 
  * GET /api/conversations/user/:userId
  * Get all conversations for a specific user (legacy - requires auth)
  */
-router.get('/user/:userId', jwtCheck, async (req: Request, res: Response) => {
+router.get('/user/:userId', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const authUserId = await getUserIdFromAuth(req);
     const { userId } = req.params;
@@ -241,7 +266,7 @@ router.get('/user/:userId', jwtCheck, async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    logger.error('Get conversations error', error);
+    logger.error('Get conversations error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to get conversations' });
   }
 });

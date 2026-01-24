@@ -10,6 +10,16 @@ import type { ApiResponse } from '../types/index.js';
 
 const router = Router();
 
+/**
+ * Helper to serialize error for logging
+ */
+function serializeError(error: unknown): { message: string; name?: string } {
+  if (error instanceof Error) {
+    return { message: error.message, name: error.name };
+  }
+  return { message: String(error) };
+}
+
 // Ensure upload directory exists
 const uploadDir = path.resolve(config.uploadDir);
 if (!fs.existsSync(uploadDir)) {
@@ -63,7 +73,7 @@ router.post('/upload', jwtCheck, upload.single('file'), (req: Request, res: Resp
     });
     res.json(response);
   } catch (error) {
-    logger.error('File upload error', error);
+    logger.error('File upload error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to upload file' });
   }
 });
@@ -84,7 +94,7 @@ router.get('/download/:filename', optionalAuth, (req: Request, res: Response) =>
 
     res.download(filePath);
   } catch (error) {
-    logger.error('File download error', error);
+    logger.error('File download error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to download file' });
   }
 });
@@ -109,7 +119,7 @@ router.delete('/:filename', jwtCheck, (req: Request, res: Response) => {
     logger.info(`File deleted: ${filename}`, { user: authUser?.auth0Id });
     res.json({ success: true });
   } catch (error) {
-    logger.error('File delete error', error);
+    logger.error('File delete error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to delete file' });
   }
 });

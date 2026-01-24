@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import { v4 as uuidv4 } from 'uuid';
 import logger from '../lib/logger.js';
+import { isDatabaseConnected } from '../lib/database.js';
 import { Conversation, User, DesktopAgent } from '../models/index.js';
 import { geminiService, elevenLabsService, twilioService } from '../services/index.js';
 import { routeToAgent } from './desktopAgent.js';
@@ -17,6 +18,16 @@ import type {
 
 type TypedSocket = Socket<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
 type TypedServer = Server<ClientToServerEvents, ServerToClientEvents, InterServerEvents, SocketData>;
+
+/**
+ * Helper to serialize error for logging
+ */
+function serializeError(error: unknown): { message: string; name?: string } {
+  if (error instanceof Error) {
+    return { message: error.message, name: error.name };
+  }
+  return { message: String(error) };
+}
 
 // Store active conversations per user
 const activeConversations = new Map<string, { conversationId: string; history: AIMessage[] }>();
@@ -35,25 +46,27 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
       // Join user-specific room
       socket.join(`user:${userId}`);
 
-      // Get user's desktop agents
-      const agents = await DesktopAgent.find({ userId });
+      // Get user's desktop agents (if DB available)
+      if (isDatabaseConnected()) {
+        const agents = await DesktopAgent.find({ userId });
 
-      // Notify client about agent statuses
-      for (const agent of agents) {
-        socket.emit('agent_status', {
-          id: agent.agentId,
-          userId: agent.userId.toString(),
-          computerName: agent.computerName,
-          status: agent.status,
-          lastSeen: agent.lastSeen.toISOString(),
-          capabilities: agent.capabilities,
-          systemInfo: agent.systemInfo,
-        });
+        // Notify client about agent statuses
+        for (const agent of agents) {
+          socket.emit('agent_status', {
+            id: agent.agentId,
+            userId: agent.userId.toString(),
+            computerName: agent.computerName,
+            status: agent.status,
+            lastSeen: agent.lastSeen.toISOString(),
+            capabilities: agent.capabilities,
+            systemInfo: agent.systemInfo,
+          });
+        }
       }
 
       logger.info(`Web client registered for user: ${userId}`);
     } catch (error) {
-      logger.error('User registration error', error);
+      logger.error('User registration error', serializeError(error));
       socket.emit('error', { message: 'Failed to register user' });
     }
   });
@@ -93,30 +106,40 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
       let context = activeConversations.get(userId);
 
       if (!context || context.conversationId !== conversationId) {
-        // Load conversation from database or create new
-        let conversation = await Conversation.findById(conversationId);
+        // Check if DB is available for conversation persistence
+        if (isDatabaseConnected()) {
+          // Load conversation from database or create new
+          let conversation = await Conversation.findById(conversationId);
 
-        if (!conversation) {
-          conversation = new Conversation({
-            userId,
-            title: 'New Conversation',
-            messages: [],
-            source: 'web',
-            startedAt: new Date(),
-          });
-          await conversation.save();
+          if (!conversation) {
+            conversation = new Conversation({
+              userId,
+              title: 'New Conversation',
+              messages: [],
+              source: 'web',
+              startedAt: new Date(),
+            });
+            await conversation.save();
+          }
+
+          // Build history from messages
+          const history: AIMessage[] = conversation.messages.map((m) => ({
+            role: m.role === 'assistant' ? 'model' : 'user',
+            parts: [{ text: m.content }],
+          }));
+
+          context = {
+            conversationId: conversation._id.toString(),
+            history,
+          };
+        } else {
+          // DB not available - use in-memory conversation
+          context = {
+            conversationId: conversationId || uuidv4(),
+            history: [],
+          };
+          logger.warn('Database unavailable - conversation will not be persisted');
         }
-
-        // Build history from messages
-        const history: AIMessage[] = conversation.messages.map((m) => ({
-          role: m.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text: m.content }],
-        }));
-
-        context = {
-          conversationId: conversation._id.toString(),
-          history,
-        };
         activeConversations.set(userId, context);
       }
 
@@ -149,28 +172,30 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
         parts: [{ text: aiResponse }],
       });
 
-      // Save messages to database
-      const messageId = uuidv4();
-      const aiMessageId = uuidv4();
+      // Save messages to database (if available)
+      if (isDatabaseConnected()) {
+        const messageId = uuidv4();
+        const aiMessageId = uuidv4();
 
-      await Conversation.findByIdAndUpdate(context.conversationId, {
-        $push: {
-          messages: [
-            {
-              id: messageId,
-              role: 'user',
-              content,
-              timestamp: new Date(),
-            },
-            {
-              id: aiMessageId,
-              role: 'assistant',
-              content: aiResponse,
-              timestamp: new Date(),
-            },
-          ],
-        },
-      });
+        await Conversation.findByIdAndUpdate(context.conversationId, {
+          $push: {
+            messages: [
+              {
+                id: messageId,
+                role: 'user',
+                content,
+                timestamp: new Date(),
+              },
+              {
+                id: aiMessageId,
+                role: 'assistant',
+                content: aiResponse,
+                timestamp: new Date(),
+              },
+            ],
+          },
+        });
+      }
 
       // Generate TTS if available
       let audioUrl: string | undefined;
@@ -181,7 +206,7 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
           // For now, we'll skip audio URL
           audioUrl = undefined;
         } catch (ttsError) {
-          logger.error('TTS generation failed', ttsError);
+          logger.error('TTS generation failed', serializeError(ttsError));
         }
       }
 
@@ -191,13 +216,13 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
         audioUrl,
       });
 
-      // Update conversation title if this is the first exchange
-      if (context.history.length <= 2) {
+      // Update conversation title if this is the first exchange (and DB available)
+      if (context.history.length <= 2 && isDatabaseConnected()) {
         const title = await geminiService.generateTitle(context.history);
         await Conversation.findByIdAndUpdate(context.conversationId, { title });
       }
     } catch (error) {
-      logger.error('Chat error', error);
+      logger.error('Chat error', serializeError(error));
       socket.emit('error', { message: 'Failed to process message' });
     }
   });
@@ -223,7 +248,7 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
       // Get user's phone number
       let phoneNumber = data.phoneNumber;
 
-      if (!phoneNumber) {
+      if (!phoneNumber && isDatabaseConnected()) {
         const user = await User.findById(userId);
         phoneNumber = user?.phoneNumber;
       }
@@ -257,7 +282,7 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
 
       logger.info(`Call started for user ${userId}: ${callSid}`);
     } catch (error) {
-      logger.error('Start call error', error);
+      logger.error('Start call error', serializeError(error));
       socket.emit('call_status', {
         status: 'ended',
         error: 'Failed to start call',
@@ -280,7 +305,7 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
 
       logger.info(`Call ended: ${callSid}`);
     } catch (error) {
-      logger.error('End call error', error);
+      logger.error('End call error', serializeError(error));
       socket.emit('error', { message: 'Failed to end call' });
     }
   });

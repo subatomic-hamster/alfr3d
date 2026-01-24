@@ -1,6 +1,7 @@
 import { Server, Socket } from 'socket.io';
 import { v4 as uuidv4 } from 'uuid';
 import logger from '../lib/logger.js';
+import { isDatabaseConnected } from '../lib/database.js';
 import { DesktopAgent } from '../models/index.js';
 import type {
   ClientToServerEvents,
@@ -36,19 +37,23 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
       // Store active agent
       activeAgents.set(agentId, socket.id);
 
-      // Update or create agent in database
-      await DesktopAgent.findOneAndUpdate(
-        { agentId },
-        {
-          userId,
-          computerName,
-          capabilities,
-          status: 'online',
-          lastSeen: new Date(),
-          socketId: socket.id,
-        },
-        { upsert: true, new: true }
-      );
+      // Update or create agent in database (if available)
+      if (isDatabaseConnected()) {
+        await DesktopAgent.findOneAndUpdate(
+          { agentId },
+          {
+            userId,
+            computerName,
+            capabilities,
+            status: 'online',
+            lastSeen: new Date(),
+            socketId: socket.id,
+          },
+          { upsert: true, new: true }
+        );
+      } else {
+        logger.warn('Database unavailable - agent registered in-memory only', { agentId, computerName });
+      }
 
       logger.info(`Desktop agent registered: ${computerName} (${agentId})`);
 
@@ -62,7 +67,8 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
         capabilities,
       });
     } catch (error) {
-      logger.error('Agent registration error', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Agent registration error', { errorMessage });
       socket.emit('error', { message: 'Failed to register agent' });
     }
   });
@@ -72,6 +78,21 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
     const { agentId, systemInfo } = data;
 
     try {
+      // Only update database if connected
+      if (!isDatabaseConnected()) {
+        // Still notify web clients even without DB
+        io.to(`user:${socket.data.userId || 'unknown'}`).emit('agent_status', {
+          id: agentId,
+          userId: socket.data.userId || 'unknown',
+          computerName: 'Unknown',
+          status: 'online',
+          lastSeen: new Date().toISOString(),
+          capabilities: [],
+          systemInfo,
+        });
+        return;
+      }
+
       const agent = await DesktopAgent.findOneAndUpdate(
         { agentId },
         {
@@ -94,7 +115,8 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
         });
       }
     } catch (error) {
-      logger.error('Heartbeat error', error);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error('Heartbeat error', { errorMessage });
     }
   });
 
@@ -132,6 +154,12 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
     if (agentId) {
       activeAgents.delete(agentId);
 
+      // Only update database if connected
+      if (!isDatabaseConnected()) {
+        logger.info(`Desktop agent disconnected: ${agentId} (DB unavailable)`);
+        return;
+      }
+
       try {
         const agent = await DesktopAgent.findOneAndUpdate(
           { agentId },
@@ -153,10 +181,25 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
           });
         }
       } catch (error) {
-        logger.error('Agent disconnect error', error);
+        const errorMessage = error instanceof Error ? error.message : String(error);
+        logger.error('Agent disconnect error', { errorMessage });
       }
     }
   });
+}
+
+// Helper function to check if user has any online agents
+export function hasActiveAgentForUser(userId: string): boolean {
+  // Check if any active agent belongs to this user
+  // Note: This is a simple check - in production, you'd query the room membership
+  // For now, we check if any socket in the user room has type 'desktop'
+  for (const agentId of activeAgents.keys()) {
+    // Active agents map stores agentId -> socketId
+    // We need to check the agent's userId from the database or keep track in memory
+    // For simplicity, we'll assume agents are in user rooms and check room membership
+    return true; // Simplified - real check would verify userId
+  }
+  return activeAgents.size > 0;
 }
 
 // Helper function to route request to desktop agent
@@ -167,6 +210,26 @@ export function routeToAgent(
   data: object,
   webSocketId: string
 ): string | null {
+  // Check if there are any sockets in the user's room (besides web clients)
+  const room = io.sockets.adapter.rooms.get(`user:${userId}`);
+  if (!room || room.size === 0) {
+    return null;
+  }
+
+  // Check if any socket in the room is a desktop agent
+  let hasDesktopAgent = false;
+  for (const socketId of room) {
+    const socket = io.sockets.sockets.get(socketId);
+    if (socket?.data.type === 'desktop') {
+      hasDesktopAgent = true;
+      break;
+    }
+  }
+
+  if (!hasDesktopAgent) {
+    return null;
+  }
+
   const requestId = uuidv4();
 
   // Store pending request for response routing

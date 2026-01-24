@@ -1,10 +1,35 @@
 import { Router, Request, Response } from 'express';
 import { User } from '../models/index.js';
 import logger from '../lib/logger.js';
+import { isDatabaseConnected } from '../lib/database.js';
 import { jwtCheck, getUserFromRequest, isAuth0Configured } from '../middleware/auth.js';
 import type { ApiResponse, User as UserType } from '../types/index.js';
 
 const router = Router();
+
+/**
+ * Helper to serialize error for logging
+ */
+function serializeError(error: unknown): { message: string; name?: string } {
+  if (error instanceof Error) {
+    return { message: error.message, name: error.name };
+  }
+  return { message: String(error) };
+}
+
+/**
+ * Middleware to check database availability
+ */
+function requireDatabase(req: Request, res: Response, next: () => void) {
+  if (!isDatabaseConnected()) {
+    res.status(503).json({ 
+      success: false, 
+      error: 'Database unavailable. Please try again later.' 
+    });
+    return;
+  }
+  next();
+}
 
 /**
  * Helper to format user document to API response
@@ -28,7 +53,7 @@ function formatUser(user: any): UserType {
  * Get or create the current authenticated user
  * This is the primary endpoint for user authentication
  */
-router.get('/me', jwtCheck, async (req: Request, res: Response) => {
+router.get('/me', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const authUser = getUserFromRequest(req);
 
@@ -82,7 +107,7 @@ router.get('/me', jwtCheck, async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    logger.error('Get current user error', error);
+    logger.error('Get current user error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to get user' });
   }
 });
@@ -91,7 +116,7 @@ router.get('/me', jwtCheck, async (req: Request, res: Response) => {
  * PATCH /api/users/me
  * Update the current authenticated user
  */
-router.patch('/me', jwtCheck, async (req: Request, res: Response) => {
+router.patch('/me', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const authUser = getUserFromRequest(req);
 
@@ -127,7 +152,7 @@ router.patch('/me', jwtCheck, async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    logger.error('Update user error', error);
+    logger.error('Update user error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to update user' });
   }
 });
@@ -136,7 +161,7 @@ router.patch('/me', jwtCheck, async (req: Request, res: Response) => {
  * DELETE /api/users/me
  * Delete the current authenticated user account
  */
-router.delete('/me', jwtCheck, async (req: Request, res: Response) => {
+router.delete('/me', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const authUser = getUserFromRequest(req);
 
@@ -156,7 +181,7 @@ router.delete('/me', jwtCheck, async (req: Request, res: Response) => {
 
     res.json({ success: true });
   } catch (error) {
-    logger.error('Delete user error', error);
+    logger.error('Delete user error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to delete user' });
   }
 });
@@ -167,7 +192,7 @@ router.delete('/me', jwtCheck, async (req: Request, res: Response) => {
  * GET /api/users/:userId
  * Get user by MongoDB ID (requires auth)
  */
-router.get('/:userId', jwtCheck, async (req: Request, res: Response) => {
+router.get('/:userId', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
 
@@ -192,7 +217,7 @@ router.get('/:userId', jwtCheck, async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    logger.error('Get user error', error);
+    logger.error('Get user error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to get user' });
   }
 });
@@ -201,7 +226,7 @@ router.get('/:userId', jwtCheck, async (req: Request, res: Response) => {
  * POST /api/users
  * Create user - now requires authentication (creates/links with Auth0)
  */
-router.post('/', jwtCheck, async (req: Request, res: Response) => {
+router.post('/', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const authUser = getUserFromRequest(req);
     const { email, name, phoneNumber } = req.body;
@@ -239,7 +264,7 @@ router.post('/', jwtCheck, async (req: Request, res: Response) => {
 
     res.status(201).json(response);
   } catch (error) {
-    logger.error('Create user error', error);
+    logger.error('Create user error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to create user' });
   }
 });
@@ -248,7 +273,7 @@ router.post('/', jwtCheck, async (req: Request, res: Response) => {
  * PATCH /api/users/:userId
  * Update user - requires auth and ownership
  */
-router.patch('/:userId', jwtCheck, async (req: Request, res: Response) => {
+router.patch('/:userId', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const { userId } = req.params;
     const { name, phoneNumber, preferences } = req.body;
@@ -281,7 +306,7 @@ router.patch('/:userId', jwtCheck, async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    logger.error('Update user error', error);
+    logger.error('Update user error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to update user' });
   }
 });
@@ -290,7 +315,7 @@ router.patch('/:userId', jwtCheck, async (req: Request, res: Response) => {
  * POST /api/users/lookup
  * Get user by email - requires authentication
  */
-router.post('/lookup', jwtCheck, async (req: Request, res: Response) => {
+router.post('/lookup', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
   try {
     const { email } = req.body;
 
@@ -320,7 +345,7 @@ router.post('/lookup', jwtCheck, async (req: Request, res: Response) => {
 
     res.json(response);
   } catch (error) {
-    logger.error('Lookup user error', error);
+    logger.error('Lookup user error', serializeError(error));
     res.status(500).json({ success: false, error: 'Failed to lookup user' });
   }
 });

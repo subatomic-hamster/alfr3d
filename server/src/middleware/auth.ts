@@ -151,12 +151,23 @@ export async function verifyToken(token: string): Promise<JwtPayload | null> {
     // Decode the token header to get the key ID
     const decodedToken = jwt.decode(token, { complete: true });
     if (!decodedToken || typeof decodedToken === 'string') {
-      throw new Error('Invalid token format');
+      logger.error('Token verification failed: Invalid token format');
+      return null;
     }
+
+    // Log token info for debugging (without sensitive data)
+    logger.debug('Verifying token', {
+      alg: decodedToken.header.alg,
+      kid: decodedToken.header.kid,
+      iss: (decodedToken.payload as JwtPayload).iss,
+      aud: (decodedToken.payload as JwtPayload).aud,
+      sub: (decodedToken.payload as JwtPayload).sub,
+    });
 
     const kid = decodedToken.header.kid;
     if (!kid) {
-      throw new Error('Token missing key ID');
+      logger.error('Token verification failed: Token missing key ID (kid)');
+      return null;
     }
 
     // Get the signing key from JWKS
@@ -173,12 +184,25 @@ export async function verifyToken(token: string): Promise<JwtPayload | null> {
       verifyOptions.audience = config.auth0Audience;
     }
 
+    logger.debug('Token verify options', {
+      algorithms: verifyOptions.algorithms,
+      issuer: verifyOptions.issuer,
+      audience: verifyOptions.audience || '(not set)',
+    });
+
     // Verify the token
     const verified = jwt.verify(token, signingKey, verifyOptions);
 
+    logger.debug('Token verified successfully', { sub: (verified as JwtPayload).sub });
     return verified as JwtPayload;
   } catch (error) {
-    logger.error('Token verification failed', { error });
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    const errorName = error instanceof Error ? error.name : 'Unknown';
+    logger.error('Token verification failed', { 
+      errorName,
+      errorMessage,
+      stack: error instanceof Error ? error.stack : undefined,
+    });
     return null;
   }
 }
