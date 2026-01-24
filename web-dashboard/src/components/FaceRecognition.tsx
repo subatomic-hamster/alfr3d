@@ -14,11 +14,18 @@ import {
   Mic,
   MicOff,
   MessageSquare,
+  Download,
+  Upload,
+  Trash2,
+  Cloud,
+  CloudOff,
+  HardDrive,
 } from 'lucide-react';
 import { useFaceDetection, type FaceDetectionOptions } from '@/hooks/useFaceDetection';
 import { useFaceRecognition, type RecognizedFace } from '@/hooks/useFaceRecognition';
 import { useSpeechRecognition } from '@/hooks/useSpeechRecognition';
 import type { Contact } from '@/types';
+import type { StorageMode } from '@/lib/hybridContactService';
 
 interface AddContactModalProps {
   contacts: Contact[];
@@ -172,6 +179,66 @@ function AddContactModal({
 }
 
 /**
+ * Storage mode indicator component
+ */
+function StorageModeIndicator({ 
+  mode, 
+  onRefresh 
+}: { 
+  mode: StorageMode; 
+  onRefresh: () => void;
+}) {
+  const getIcon = () => {
+    switch (mode) {
+      case 'api':
+        return <Cloud className="w-4 h-4" />;
+      case 'local':
+        return <HardDrive className="w-4 h-4" />;
+      case 'checking':
+        return <Loader2 className="w-4 h-4 animate-spin" />;
+    }
+  };
+
+  const getLabel = () => {
+    switch (mode) {
+      case 'api':
+        return 'Cloud (MongoDB)';
+      case 'local':
+        return 'Local Storage';
+      case 'checking':
+        return 'Checking...';
+    }
+  };
+
+  const getColor = () => {
+    switch (mode) {
+      case 'api':
+        return 'text-green-500';
+      case 'local':
+        return 'text-yellow-500';
+      case 'checking':
+        return 'text-muted-foreground';
+    }
+  };
+
+  return (
+    <div className={`flex items-center gap-2 text-sm ${getColor()}`}>
+      {getIcon()}
+      <span>{getLabel()}</span>
+      {mode !== 'checking' && (
+        <button
+          onClick={onRefresh}
+          className="p-1 hover:bg-secondary rounded"
+          title="Check connection"
+        >
+          <RefreshCw className="w-3 h-3" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
  * Extract potential name from speech transcript
  * Looks for patterns like "This is [Name]", "That's [Name]", "Hey [Name]", etc.
  */
@@ -218,7 +285,9 @@ export function FaceRecognition() {
   const [selectedFace, setSelectedFace] = useState<RecognizedFace | null>(null);
   const [suggestedName, setSuggestedName] = useState('');
   const [showTranscript, setShowTranscript] = useState(true);
+  const [showDataTools, setShowDataTools] = useState(false);
   const canvasOverlayRef = useRef<HTMLCanvasElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const {
     videoRef,
@@ -239,6 +308,11 @@ export function FaceRecognition() {
     addFaceToContact,
     loadContacts,
     contacts,
+    exportContacts,
+    importContacts,
+    clearLocalContacts,
+    storageMode,
+    refreshConnection,
     isLoading: isRecognitionLoading,
     error: recognitionError,
     clearError,
@@ -381,6 +455,46 @@ export function FaceRecognition() {
     setSuggestedName('');
   }, []);
 
+  const handleExport = useCallback(() => {
+    const json = exportContacts();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `alfr3d-contacts-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, [exportContacts]);
+
+  const handleImport = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleFileChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const json = event.target?.result as string;
+        const count = importContacts(json);
+        alert(`Imported ${count} contacts to local storage`);
+      };
+      reader.readAsText(file);
+
+      // Reset input
+      e.target.value = '';
+    },
+    [importContacts]
+  );
+
+  const handleClearLocal = useCallback(() => {
+    if (confirm('Are you sure you want to delete ALL local contacts? This cannot be undone.')) {
+      clearLocalContacts();
+    }
+  }, [clearLocalContacts]);
+
   const error = detectionError || recognitionError || speechError;
   const knownFaces = recognizedFaces.filter((f) => f.contact);
   const unknownFaces = recognizedFaces.filter((f) => !f.contact);
@@ -392,9 +506,23 @@ export function FaceRecognition() {
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold">Face Recognition</h2>
-            <p className="text-sm text-muted-foreground">{contacts.length} contacts loaded</p>
+            <div className="flex items-center gap-4 mt-1">
+              <p className="text-sm text-muted-foreground">
+                {contacts.length} contacts
+              </p>
+              <StorageModeIndicator mode={storageMode} onRefresh={refreshConnection} />
+            </div>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowDataTools(!showDataTools)}
+              className={`p-2 rounded-lg transition-colors ${
+                showDataTools ? 'bg-primary text-primary-foreground' : 'hover:bg-secondary'
+              }`}
+              title="Import/Export"
+            >
+              <Download className="w-5 h-5" />
+            </button>
             <button
               onClick={loadContacts}
               disabled={isRecognitionLoading}
@@ -412,6 +540,48 @@ export function FaceRecognition() {
             </button>
           </div>
         </div>
+
+        {/* Data tools panel */}
+        {showDataTools && (
+          <div className="mt-4 p-4 bg-secondary/50 rounded-lg">
+            <h3 className="text-sm font-medium mb-3">Local Data Management</h3>
+            <p className="text-xs text-muted-foreground mb-3">
+              {storageMode === 'api' 
+                ? 'Contacts are stored in the cloud. Local backup options below.'
+                : 'Contacts are stored locally in your browser.'}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={handleExport}
+                className="flex items-center gap-2 px-3 py-2 bg-background border border-input rounded-lg hover:bg-secondary transition-colors"
+              >
+                <Download className="w-4 h-4" />
+                Export Local
+              </button>
+              <button
+                onClick={handleImport}
+                className="flex items-center gap-2 px-3 py-2 bg-background border border-input rounded-lg hover:bg-secondary transition-colors"
+              >
+                <Upload className="w-4 h-4" />
+                Import to Local
+              </button>
+              <button
+                onClick={handleClearLocal}
+                className="flex items-center gap-2 px-3 py-2 bg-destructive/10 border border-destructive/30 text-destructive rounded-lg hover:bg-destructive/20 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                Clear Local
+              </button>
+            </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+          </div>
+        )}
 
         {/* Settings panel */}
         {showSettings && (
@@ -508,6 +678,16 @@ export function FaceRecognition() {
                 <X className="w-4 h-4" />
               </button>
             )}
+          </div>
+        )}
+
+        {/* Offline mode notice */}
+        {storageMode === 'local' && (
+          <div className="flex items-center gap-3 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-yellow-600 dark:text-yellow-500">
+            <CloudOff className="w-5 h-5 shrink-0" />
+            <p className="text-sm">
+              Database not connected. Contacts are being saved locally in your browser.
+            </p>
           </div>
         )}
 
@@ -695,10 +875,6 @@ export function FaceRecognition() {
                           <button
                             onClick={() => {
                               setSelectedFace(face);
-                              // Pre-fill name if we have a suggested name from speech
-                              if (suggestedName) {
-                                // Will be used by the modal
-                              }
                             }}
                             className="p-1 hover:bg-primary/20 rounded text-primary"
                             title="Add as contact"

@@ -12,12 +12,18 @@ import {
   Clock,
   Eye,
   AlertCircle,
-  Loader2,
   ChevronDown,
   ChevronUp,
+  Download,
+  Upload,
+  Loader2,
+  Cloud,
+  CloudOff,
+  HardDrive,
+  RefreshCw,
 } from 'lucide-react';
-import { apiClient } from '@/lib/api';
 import { useAuth } from '@/auth';
+import { hybridContactService, type StorageMode } from '@/lib/hybridContactService';
 import type { Contact, ContactMetadata } from '@/types';
 
 interface ContactFormData {
@@ -381,8 +387,68 @@ function EditContactModal({ contact, onSave, onClose }: EditContactModalProps) {
   );
 }
 
+/**
+ * Storage mode indicator component
+ */
+function StorageModeIndicator({ 
+  mode, 
+  onRefresh 
+}: { 
+  mode: StorageMode; 
+  onRefresh: () => void;
+}) {
+  const getIcon = () => {
+    switch (mode) {
+      case 'api':
+        return <Cloud className="w-4 h-4" />;
+      case 'local':
+        return <HardDrive className="w-4 h-4" />;
+      case 'checking':
+        return <Loader2 className="w-4 h-4 animate-spin" />;
+    }
+  };
+
+  const getLabel = () => {
+    switch (mode) {
+      case 'api':
+        return 'Cloud (MongoDB)';
+      case 'local':
+        return 'Local Storage';
+      case 'checking':
+        return 'Checking...';
+    }
+  };
+
+  const getColor = () => {
+    switch (mode) {
+      case 'api':
+        return 'text-green-500';
+      case 'local':
+        return 'text-yellow-500';
+      case 'checking':
+        return 'text-muted-foreground';
+    }
+  };
+
+  return (
+    <div className={`flex items-center gap-2 text-sm ${getColor()}`}>
+      {getIcon()}
+      <span>{getLabel()}</span>
+      {mode !== 'checking' && (
+        <button
+          onClick={onRefresh}
+          className="p-1 hover:bg-secondary rounded"
+          title="Check connection"
+        >
+          <RefreshCw className="w-3 h-3" />
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function Contacts() {
-  const { getAccessToken } = useAuth();
+  const { getAccessToken, isAuthenticated } = useAuth();
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [filteredContacts, setFilteredContacts] = useState<Contact[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -392,6 +458,34 @@ export function Contacts() {
   const [editingContact, setEditingContact] = useState<Contact | null>(null);
   const [showNewContact, setShowNewContact] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<Contact | null>(null);
+  const [storageMode, setStorageMode] = useState<StorageMode>('checking');
+
+  // Initialize service with auth token
+  useEffect(() => {
+    const initService = async () => {
+      if (isAuthenticated) {
+        try {
+          const token = await getAccessToken();
+          hybridContactService.setToken(token);
+        } catch (err) {
+          console.error('Failed to get access token:', err);
+          hybridContactService.setToken(null);
+        }
+      } else {
+        hybridContactService.setToken(null);
+      }
+    };
+
+    initService();
+  }, [isAuthenticated, getAccessToken]);
+
+  // Subscribe to mode changes
+  useEffect(() => {
+    const unsubscribe = hybridContactService.onModeChange((mode) => {
+      setStorageMode(mode);
+    });
+    return unsubscribe;
+  }, []);
 
   // Load contacts
   const loadContacts = useCallback(async () => {
@@ -399,24 +493,19 @@ export function Contacts() {
     setError(null);
 
     try {
-      const token = await getAccessToken();
-      const response = await apiClient.getContacts({ limit: 1000 }, token ?? undefined);
-
-      if (response.success && response.data) {
-        setContacts(response.data.contacts);
-      } else {
-        setError(response.error || 'Failed to load contacts');
-      }
+      const loadedContacts = await hybridContactService.getContacts();
+      setContacts(loadedContacts);
+      setStorageMode(hybridContactService.getMode());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load contacts');
     } finally {
       setIsLoading(false);
     }
-  }, [getAccessToken]);
+  }, []);
 
   useEffect(() => {
     loadContacts();
-  }, [loadContacts]);
+  }, [loadContacts, isAuthenticated]);
 
   // Filter contacts
   useEffect(() => {
@@ -447,49 +536,26 @@ export function Contacts() {
   const handleSaveContact = useCallback(
     async (data: ContactFormData) => {
       setIsLoading(true);
+      setError(null);
 
       try {
-        const token = await getAccessToken();
-
         if (editingContact) {
           // Update existing contact
-          const response = await apiClient.updateContact(
-            editingContact.id,
-            {
-              name: data.name,
-              relationship: data.relationship || undefined,
-              notes: data.notes || undefined,
-              metadata: data.metadata,
-            },
-            token ?? undefined
-          );
-
-          if (response.success && response.data) {
-            setContacts((prev) =>
-              prev.map((c) => (c.id === editingContact.id ? response.data! : c))
-            );
-          } else {
-            setError(response.error || 'Failed to update contact');
-          }
+          await hybridContactService.updateContact(editingContact.id, {
+            name: data.name,
+            relationship: data.relationship || undefined,
+            notes: data.notes || undefined,
+          });
         } else {
           // Create new contact
-          const response = await apiClient.createContact(
-            {
-              name: data.name,
-              relationship: data.relationship || undefined,
-              notes: data.notes || undefined,
-              metadata: data.metadata,
-            },
-            token ?? undefined
-          );
-
-          if (response.success && response.data) {
-            setContacts((prev) => [...prev, response.data!]);
-          } else {
-            setError(response.error || 'Failed to create contact');
-          }
+          await hybridContactService.createContact({
+            name: data.name,
+            relationship: data.relationship || undefined,
+            notes: data.notes || undefined,
+          });
         }
 
+        await loadContacts();
         setEditingContact(null);
         setShowNewContact(false);
       } catch (err) {
@@ -498,23 +564,18 @@ export function Contacts() {
         setIsLoading(false);
       }
     },
-    [editingContact, getAccessToken]
+    [editingContact, loadContacts]
   );
 
   // Handle delete contact
   const handleDeleteContact = useCallback(
     async (contact: Contact) => {
       setIsLoading(true);
+      setError(null);
 
       try {
-        const token = await getAccessToken();
-        const response = await apiClient.deleteContact(contact.id, token ?? undefined);
-
-        if (response.success) {
-          setContacts((prev) => prev.filter((c) => c.id !== contact.id));
-        } else {
-          setError(response.error || 'Failed to delete contact');
-        }
+        await hybridContactService.deleteContact(contact.id);
+        await loadContacts();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to delete contact');
       } finally {
@@ -522,31 +583,62 @@ export function Contacts() {
         setDeleteConfirm(null);
       }
     },
-    [getAccessToken]
+    [loadContacts]
   );
 
   // Handle remove face from contact
   const handleRemoveFace = useCallback(
     async (contact: Contact, faceIndex: number) => {
       try {
-        const token = await getAccessToken();
-        const response = await apiClient.removeFaceFromContact(
-          contact.id,
-          faceIndex,
-          token ?? undefined
-        );
-
-        if (response.success && response.data) {
-          setContacts((prev) => prev.map((c) => (c.id === contact.id ? response.data! : c)));
-        } else {
-          setError(response.error || 'Failed to remove face');
-        }
+        await hybridContactService.removeFaceFromContact(contact.id, faceIndex);
+        await loadContacts();
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to remove face');
       }
     },
-    [getAccessToken]
+    [loadContacts]
   );
+
+  // Export contacts (local backup)
+  const handleExport = useCallback(() => {
+    const json = hybridContactService.exportLocal();
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `alfr3d-contacts-${new Date().toISOString().split('T')[0]}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }, []);
+
+  // Import contacts (to local)
+  const handleImport = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = async (event) => {
+      const json = event.target?.result as string;
+      const count = hybridContactService.importLocal(json);
+      alert(`Imported ${count} contacts to local storage`);
+      await loadContacts();
+    };
+    reader.readAsText(file);
+
+    // Reset input
+    e.target.value = '';
+  }, [loadContacts]);
+
+  // Refresh connection
+  const handleRefreshConnection = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      await hybridContactService.refresh();
+      await loadContacts();
+    } finally {
+      setIsLoading(false);
+    }
+  }, [loadContacts]);
 
   // Get unique relationships for filter
   const relationships = [...new Set(contacts.map((c) => c.relationship).filter(Boolean))];
@@ -561,17 +653,39 @@ export function Contacts() {
               <Users className="w-5 h-5" />
               Contacts
             </h2>
-            <p className="text-sm text-muted-foreground">
-              {contacts.length} contacts, {contacts.reduce((sum, c) => sum + c.faceDescriptors.length, 0)} face samples
-            </p>
+            <div className="flex items-center gap-4 mt-1">
+              <p className="text-sm text-muted-foreground">
+                {contacts.length} contacts, {contacts.reduce((sum, c) => sum + c.faceDescriptors.length, 0)} face samples
+              </p>
+              <StorageModeIndicator mode={storageMode} onRefresh={handleRefreshConnection} />
+            </div>
           </div>
-          <button
-            onClick={() => setShowNewContact(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg font-medium transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Add Contact
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleExport}
+              disabled={contacts.length === 0}
+              className="p-2 hover:bg-secondary rounded-lg transition-colors disabled:opacity-50"
+              title="Export local backup"
+            >
+              <Download className="w-5 h-5" />
+            </button>
+            <label className="p-2 hover:bg-secondary rounded-lg transition-colors cursor-pointer" title="Import to local">
+              <Upload className="w-5 h-5" />
+              <input
+                type="file"
+                accept=".json"
+                onChange={handleImport}
+                className="hidden"
+              />
+            </label>
+            <button
+              onClick={() => setShowNewContact(true)}
+              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg font-medium transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              Add Contact
+            </button>
+          </div>
         </div>
 
         {/* Filters */}
@@ -614,6 +728,16 @@ export function Contacts() {
             >
               <X className="w-4 h-4" />
             </button>
+          </div>
+        )}
+
+        {/* Offline mode notice */}
+        {storageMode === 'local' && (
+          <div className="mb-4 flex items-center gap-3 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-yellow-600 dark:text-yellow-500">
+            <CloudOff className="w-5 h-5 shrink-0" />
+            <p className="text-sm">
+              Database not connected. Contacts are being saved locally in your browser.
+            </p>
           </div>
         )}
 
