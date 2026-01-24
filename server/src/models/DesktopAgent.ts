@@ -4,7 +4,7 @@ import type { SystemInfo } from '../types/index.js';
 export interface IDesktopAgent extends Document {
   _id: mongoose.Types.ObjectId;
   agentId: string;
-  userId: mongoose.Types.ObjectId;
+  userId: string;
   computerName: string;
   status: 'online' | 'offline' | 'busy';
   lastSeen: Date;
@@ -53,9 +53,9 @@ const DesktopAgentSchema = new Schema<IDesktopAgent>(
       unique: true,
     },
     userId: {
-      type: Schema.Types.ObjectId,
-      ref: 'User',
+      type: String,
       required: true,
+      index: true,
     },
     computerName: {
       type: String,

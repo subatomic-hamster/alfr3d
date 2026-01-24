@@ -26,6 +26,12 @@ class Settings(BaseSettings):
         description="API key for Vultr server authentication",
     )
 
+    # API Keys
+    gemini_api_key: Optional[str] = Field(
+        default=None,
+        description="Google Gemini API key for AI features",
+    )
+
     # User Configuration
     user_id: Optional[str] = Field(
         default=None,
