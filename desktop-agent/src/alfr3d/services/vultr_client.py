@@ -137,28 +137,60 @@ class VultrClient:
         self._handlers[event].append(handler)
         _get_logger().debug(f"Registered handler for event: {event}")
 
-    async def connect(self) -> None:
-        """Connect to the Vultr server."""
+    async def connect(self, max_retries: int = 5, retry_delay: float = 2.0) -> None:
+        """Connect to the Vultr server with retry logic.
+        
+        Args:
+            max_retries: Maximum number of connection attempts.
+            retry_delay: Delay between retries in seconds.
+        """
         logger = _get_logger()
         if self._connected:
             logger.warning("Already connected to server")
             return
 
-        logger.info(f"Connecting to Vultr server at {self.server_url}...")
-        try:
-            await self._sio.connect(
-                self.server_url,
-                transports=["websocket", "polling"],
-            )
-        except Exception as e:
-            logger.error(f"Failed to connect to server: {e}")
-            raise
+        last_error: Optional[Exception] = None
+        
+        for attempt in range(1, max_retries + 1):
+            logger.info(f"Connecting to Vultr server at {self.server_url}... (attempt {attempt}/{max_retries})")
+            try:
+                await self._sio.connect(
+                    self.server_url,
+                    transports=["websocket", "polling"],
+                    auth={"type": "desktop"},
+                    wait_timeout=10,
+                )
+                return  # Success
+            except Exception as e:
+                last_error = e
+                error_msg = str(e)
+                
+                # Provide helpful error messages
+                if "Connection refused" in error_msg or "Connection error" in error_msg:
+                    logger.warning(f"Server not reachable at {self.server_url}. Is the server running?")
+                elif "timeout" in error_msg.lower():
+                    logger.warning(f"Connection timed out. Server may be slow to respond.")
+                else:
+                    logger.warning(f"Connection attempt {attempt} failed: {e}")
+                
+                if attempt < max_retries:
+                    logger.info(f"Retrying in {retry_delay} seconds...")
+                    await asyncio.sleep(retry_delay)
+        
+        # All retries exhausted
+        logger.error(f"Failed to connect to server after {max_retries} attempts")
+        raise last_error or Exception("Connection failed")
 
     async def disconnect(self) -> None:
         """Disconnect from the Vultr server."""
-        if self._connected:
+        if self._sio.connected:
             await self._sio.disconnect()
+            self._connected = False
             _get_logger().info("Disconnected from Vultr server")
+        # Ensure cleanup even if not connected
+        elif hasattr(self._sio, 'eio') and self._sio.eio:
+            await self._sio.disconnect()
+            self._connected = False
 
     async def emit(self, event: str, data: Any = None) -> None:
         """Emit an event to the server.

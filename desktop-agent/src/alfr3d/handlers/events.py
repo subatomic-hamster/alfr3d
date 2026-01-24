@@ -32,9 +32,79 @@ def register_handlers() -> None:
     """Register all event handlers with the Vultr client."""
     client = get_client()
 
+    @client.on("search_request")
+    async def handle_search_request(data: dict[str, Any]) -> None:
+        """Handle file search requests from the server.
+
+        Expected data:
+            requestId: str - Request ID for routing response back
+            query: str - Search query
+            extensions: list[str] - Optional file extensions
+            timeRange: str - Optional time range (today, yesterday, week, month)
+            maxResults: int - Optional max results
+        """
+        _get_logger().info(f"Received search_request: {data}")
+        request_id = data.get("requestId", "")
+
+        try:
+            # Parse time range
+            modified_after: Optional[datetime] = None
+            time_range = data.get("timeRange", "").lower()
+
+            if time_range == "today":
+                modified_after = datetime.now().replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                )
+            elif time_range == "yesterday":
+                modified_after = datetime.now().replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                ) - timedelta(days=1)
+            elif time_range == "week":
+                modified_after = datetime.now() - timedelta(days=7)
+            elif time_range == "month":
+                modified_after = datetime.now() - timedelta(days=30)
+
+            # Build search query
+            query = SearchQuery(
+                query=data.get("query", ""),
+                extensions=data.get("extensions", []),
+                max_results=data.get("maxResults", 50),
+                modified_after=modified_after,
+            )
+
+            # Execute search
+            result = await search_files(query)
+
+            # Send results back with requestId
+            await client.emit(
+                "search_results",
+                {
+                    "requestId": request_id,
+                    "success": True,
+                    "files": [f.to_dict() for f in result.files],
+                    "totalFound": result.total_found,
+                    "searchTimeMs": result.search_time_ms,
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling search_request: {e}")
+            await client.emit(
+                "search_results",
+                {
+                    "requestId": request_id,
+                    "success": False,
+                    "error": str(e),
+                    "files": [],
+                    "totalFound": 0,
+                    "searchTimeMs": 0,
+                },
+            )
+
+    # Keep old handler for backward compatibility (direct client requests)
     @client.on("search_files")
     async def handle_search_files(data: dict[str, Any]) -> None:
-        """Handle file search requests from the server.
+        """Handle file search requests (legacy/direct).
 
         Expected data:
             query: str - Search query
@@ -328,6 +398,89 @@ def register_handlers() -> None:
                 {
                     "success": False,
                     "command": command,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("file_request")
+    async def handle_file_request(data: dict[str, Any]) -> None:
+        """Handle file request from server (for file transfer).
+
+        Expected data:
+            requestId: str - Request ID for routing response back
+            filePath: str - Path to the file to transfer
+        """
+        _get_logger().info(f"Received file_request: {data}")
+        request_id = data.get("requestId", "")
+        file_path_str = data.get("filePath", "")
+
+        try:
+            file_path = Path(file_path_str)
+
+            if not file_path.exists():
+                await client.emit(
+                    "file_ready",
+                    {
+                        "requestId": request_id,
+                        "success": False,
+                        "error": f"File not found: {file_path}",
+                    },
+                )
+                return
+
+            # Upload the file and get share URL
+            result = await upload_file(file_path)
+
+            await client.emit(
+                "file_ready",
+                {
+                    "requestId": request_id,
+                    "fileUrl": result.share_url or "",
+                    "fileName": file_path.name,
+                    "success": result.success,
+                    "error": result.error,
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling file_request: {e}")
+            await client.emit(
+                "file_ready",
+                {
+                    "requestId": request_id,
+                    "success": False,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("get_clipboard")
+    async def handle_get_clipboard_routed(data: dict[str, Any]) -> None:
+        """Handle clipboard get request from server (routed with requestId).
+
+        Expected data:
+            requestId: str - Request ID for routing response back
+        """
+        _get_logger().info(f"Received get_clipboard: {data}")
+        request_id = data.get("requestId", "")
+
+        try:
+            content = await paste_from_clipboard()
+            await client.emit(
+                "clipboard_content",
+                {
+                    "requestId": request_id,
+                    "success": True,
+                    "text": content,
+                },
+            )
+
+        except Exception as e:
+            _get_logger().error(f"Error handling get_clipboard: {e}")
+            await client.emit(
+                "clipboard_content",
+                {
+                    "requestId": request_id,
+                    "success": False,
                     "error": str(e),
                 },
             )
