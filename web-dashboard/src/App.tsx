@@ -6,14 +6,54 @@ import {
   ConversationHistory, 
   SystemDashboard 
 } from '@/components';
+import { 
+  ProtectedRoute, 
+  LoginPage, 
+  CallbackPage, 
+  useAuth 
+} from '@/auth';
 import { useSocket } from '@/hooks/useSocket';
-
-// Temporary user ID - in production this would come from auth
-const USER_ID = 'user-1';
+import { useEffect } from 'react';
+import { socketClient } from '@/lib/socket';
 
 function AppContent() {
-  // Initialize socket connection
-  useSocket(USER_ID);
+  const { user, isAuthenticated, isLoading, getAccessToken } = useAuth();
+
+  // Initialize socket connection with auth token
+  useEffect(() => {
+    if (isLoading || !isAuthenticated || !user) {
+      return;
+    }
+
+    const initSocket = async () => {
+      try {
+        const token = await getAccessToken();
+        await socketClient.connectWithAuth(token);
+      } catch (error) {
+        console.error('Failed to connect socket:', error);
+      }
+    };
+
+    initSocket();
+
+    return () => {
+      // Don't disconnect on unmount to maintain connection across navigation
+    };
+  }, [isAuthenticated, isLoading, user, getAccessToken]);
+
+  // Legacy hook for backward compatibility
+  useSocket(user?.auth0Id);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-screen bg-zinc-950">
+        <div className="flex flex-col items-center gap-4">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+          <p className="text-zinc-400">Loading...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <Layout>
@@ -21,35 +61,45 @@ function AppContent() {
         <Route 
           path="/" 
           element={
-            <div className="flex items-center justify-center min-h-[calc(100vh-4rem)] md:min-h-screen p-4 pb-20 md:pb-4">
-              <VoiceCall userId={USER_ID} />
-            </div>
+            <ProtectedRoute>
+              <div className="flex items-center justify-center min-h-[calc(100vh-4rem)] md:min-h-screen p-4 pb-20 md:pb-4">
+                <VoiceCall userId={user?.auth0Id || 'anonymous'} />
+              </div>
+            </ProtectedRoute>
           } 
         />
         <Route 
           path="/files" 
           element={
-            <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
-              <FileSearch />
-            </div>
+            <ProtectedRoute>
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+                <FileSearch />
+              </div>
+            </ProtectedRoute>
           } 
         />
         <Route 
           path="/history" 
           element={
-            <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
-              <ConversationHistory />
-            </div>
+            <ProtectedRoute>
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+                <ConversationHistory />
+              </div>
+            </ProtectedRoute>
           } 
         />
         <Route 
           path="/system" 
           element={
-            <div className="min-h-[calc(100vh-4rem)] md:min-h-screen pb-20 md:pb-0">
-              <SystemDashboard />
-            </div>
+            <ProtectedRoute>
+              <div className="min-h-[calc(100vh-4rem)] md:min-h-screen pb-20 md:pb-0">
+                <SystemDashboard />
+              </div>
+            </ProtectedRoute>
           } 
         />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/callback" element={<CallbackPage />} />
       </Routes>
     </Layout>
   );

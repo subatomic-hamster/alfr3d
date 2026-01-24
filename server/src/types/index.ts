@@ -4,11 +4,27 @@
 // ============ User & Auth ============
 export interface User {
   id: string;
+  auth0Id?: string;
   email: string;
   name: string;
+  picture?: string;
   phoneNumber?: string;
+  preferences?: UserPreferences;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface UserPreferences {
+  theme?: 'light' | 'dark' | 'system';
+  notifications?: boolean;
+  voiceId?: string;
+}
+
+export interface AuthUser {
+  auth0Id: string;
+  email?: string;
+  name?: string;
+  picture?: string;
 }
 
 // ============ Conversations & Messages ============
@@ -152,6 +168,7 @@ export interface InterServerEvents {
 
 export interface SocketData {
   userId?: string;
+  auth0Id?: string;
   agentId?: string;
   type: 'web' | 'desktop';
 }

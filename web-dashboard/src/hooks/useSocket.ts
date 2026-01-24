@@ -10,7 +10,11 @@ export function useSocketEvent<K extends keyof SocketEvents>(
   callback: (data: SocketEvents[K]) => void
 ): void {
   const callbackRef = useRef(callback);
-  callbackRef.current = callback;
+
+  // Update the ref inside useEffect to avoid updating during render
+  useEffect(() => {
+    callbackRef.current = callback;
+  });
 
   useEffect(() => {
     const unsubscribe = socketClient.on(event, (data) => {

@@ -15,6 +15,11 @@ interface Config {
   // MongoDB
   mongodbUri: string;
 
+  // Auth0
+  auth0Domain: string;
+  auth0Audience: string;
+  auth0ClientId: string;
+
   // Gemini AI
   geminiApiKey: string;
 
@@ -53,6 +58,11 @@ export const config: Config = {
   // MongoDB
   mongodbUri: getEnvVar('MONGODB_URI', 'mongodb://localhost:27017/alfr3d'),
 
+  // Auth0
+  auth0Domain: getEnvVarOptional('AUTH0_DOMAIN', ''),
+  auth0Audience: getEnvVarOptional('AUTH0_AUDIENCE', ''),
+  auth0ClientId: getEnvVarOptional('AUTH0_CLIENT_ID', ''),
+
   // Gemini AI
   geminiApiKey: getEnvVarOptional('GEMINI_API_KEY', ''),
 
@@ -73,6 +83,9 @@ export const config: Config = {
 export function validateConfig(): void {
   const warnings: string[] = [];
 
+  if (!config.auth0Domain || !config.auth0Audience) {
+    warnings.push('AUTH0_DOMAIN or AUTH0_AUDIENCE not set - authentication will be disabled');
+  }
   if (!config.geminiApiKey) {
     warnings.push('GEMINI_API_KEY not set - AI features will be disabled');
   }

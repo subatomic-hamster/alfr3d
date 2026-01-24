@@ -5,6 +5,7 @@ import fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import config from '../config/index.js';
 import logger from '../lib/logger.js';
+import { jwtCheck, optionalAuth, getUserFromRequest } from '../middleware/auth.js';
 import type { ApiResponse } from '../types/index.js';
 
 const router = Router();
@@ -33,14 +34,18 @@ const upload = multer({
   },
 });
 
-// Upload file
-router.post('/upload', upload.single('file'), (req: Request, res: Response) => {
+/**
+ * POST /api/files/upload
+ * Upload file (requires authentication)
+ */
+router.post('/upload', jwtCheck, upload.single('file'), (req: Request, res: Response) => {
   try {
     if (!req.file) {
       res.status(400).json({ success: false, error: 'No file provided' });
       return;
     }
 
+    const authUser = getUserFromRequest(req);
     const fileUrl = `/api/files/download/${req.file.filename}`;
 
     const response: ApiResponse<{ url: string; filename: string; size: number }> = {
@@ -52,7 +57,10 @@ router.post('/upload', upload.single('file'), (req: Request, res: Response) => {
       },
     };
 
-    logger.info(`File uploaded: ${req.file.filename}`);
+    logger.info(`File uploaded: ${req.file.filename}`, { 
+      user: authUser?.auth0Id,
+      originalName: req.file.originalname 
+    });
     res.json(response);
   } catch (error) {
     logger.error('File upload error', error);
@@ -60,8 +68,11 @@ router.post('/upload', upload.single('file'), (req: Request, res: Response) => {
   }
 });
 
-// Download file
-router.get('/download/:filename', (req: Request, res: Response) => {
+/**
+ * GET /api/files/download/:filename
+ * Download file (public access for shared files)
+ */
+router.get('/download/:filename', optionalAuth, (req: Request, res: Response) => {
   try {
     const filename = req.params.filename as string;
     const filePath = path.join(uploadDir, filename);
@@ -78,8 +89,11 @@ router.get('/download/:filename', (req: Request, res: Response) => {
   }
 });
 
-// Delete file
-router.delete('/:filename', (req: Request, res: Response) => {
+/**
+ * DELETE /api/files/:filename
+ * Delete file (requires authentication)
+ */
+router.delete('/:filename', jwtCheck, (req: Request, res: Response) => {
   try {
     const filename = req.params.filename as string;
     const filePath = path.join(uploadDir, filename);
@@ -89,8 +103,10 @@ router.delete('/:filename', (req: Request, res: Response) => {
       return;
     }
 
+    const authUser = getUserFromRequest(req);
+    
     fs.unlinkSync(filePath);
-    logger.info(`File deleted: ${filename}`);
+    logger.info(`File deleted: ${filename}`, { user: authUser?.auth0Id });
     res.json({ success: true });
   } catch (error) {
     logger.error('File delete error', error);

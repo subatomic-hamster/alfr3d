@@ -1,6 +1,7 @@
-import { NavLink } from 'react-router-dom';
-import { Phone, Search, MessageSquare, Monitor, Menu, X } from 'lucide-react';
+import { NavLink, useLocation } from 'react-router-dom';
+import { Phone, Search, MessageSquare, Monitor, Menu, X, LogOut, User as UserIcon } from 'lucide-react';
 import { useState } from 'react';
+import { useAuth } from '@/auth';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -15,6 +16,18 @@ const NAV_ITEMS = [
 
 export function Layout({ children }: LayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const { user, isAuthenticated, logout } = useAuth();
+  const location = useLocation();
+
+  // Don't show layout on login/callback pages
+  if (location.pathname === '/login' || location.pathname === '/callback') {
+    return <>{children}</>;
+  }
+
+  const handleLogout = () => {
+    logout();
+    setMobileMenuOpen(false);
+  };
 
   return (
     <div className="min-h-screen bg-background flex">
@@ -49,30 +62,56 @@ export function Layout({ children }: LayoutProps) {
           </ul>
         </nav>
 
-        {/* Footer */}
-        <div className="p-4 border-t border-border">
-          <div className="flex items-center gap-3 px-4 py-2">
-            <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
-              <span className="text-sm font-medium text-primary">U</span>
+        {/* User section */}
+        {isAuthenticated && user && (
+          <div className="p-4 border-t border-border">
+            <div className="flex items-center gap-3 px-4 py-2">
+              {user.picture ? (
+                <img
+                  src={user.picture}
+                  alt={user.name}
+                  className="w-8 h-8 rounded-full"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
+                  <UserIcon className="w-4 h-4 text-primary" />
+                </div>
+              )}
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium truncate">{user.name}</p>
+                <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+              </div>
             </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">User</p>
-              <p className="text-xs text-muted-foreground">Connected</p>
-            </div>
+            <button
+              onClick={handleLogout}
+              className="w-full mt-2 flex items-center gap-2 px-4 py-2 text-sm text-muted-foreground hover:text-foreground hover:bg-secondary rounded-lg transition-colors"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign out</span>
+            </button>
           </div>
-        </div>
+        )}
       </aside>
 
       {/* Mobile header */}
       <div className="md:hidden fixed top-0 left-0 right-0 z-50 bg-card border-b border-border">
         <div className="flex items-center justify-between p-4">
           <h1 className="text-xl font-bold text-primary">alfr3d</h1>
-          <button
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="p-2 hover:bg-secondary rounded-lg"
-          >
-            {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
+          <div className="flex items-center gap-2">
+            {isAuthenticated && user?.picture && (
+              <img
+                src={user.picture}
+                alt={user.name}
+                className="w-8 h-8 rounded-full"
+              />
+            )}
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              className="p-2 hover:bg-secondary rounded-lg"
+            >
+              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
 
         {/* Mobile menu */}
@@ -98,6 +137,36 @@ export function Layout({ children }: LayoutProps) {
                 </li>
               ))}
             </ul>
+
+            {/* Mobile user section */}
+            {isAuthenticated && user && (
+              <div className="mt-4 pt-4 border-t border-border">
+                <div className="flex items-center gap-3 px-4 py-2">
+                  {user.picture ? (
+                    <img
+                      src={user.picture}
+                      alt={user.name}
+                      className="w-8 h-8 rounded-full"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full bg-primary/20 flex items-center justify-center">
+                      <UserIcon className="w-4 h-4 text-primary" />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{user.name}</p>
+                    <p className="text-xs text-muted-foreground truncate">{user.email}</p>
+                  </div>
+                </div>
+                <button
+                  onClick={handleLogout}
+                  className="w-full mt-2 flex items-center gap-2 px-4 py-2 text-sm text-red-500 hover:bg-red-500/10 rounded-lg transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            )}
           </nav>
         )}
       </div>

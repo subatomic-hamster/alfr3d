@@ -8,6 +8,8 @@ import logger from './lib/logger.js';
 import { connectDatabase } from './lib/database.js';
 import { setupDesktopAgentHandlers } from './handlers/desktopAgent.js';
 import { setupWebClientHandlers } from './handlers/webClient.js';
+import { verifyToken, isAuth0Configured } from './middleware/auth.js';
+import { User } from './models/index.js';
 import {
   conversationsRouter,
   usersRouter,
@@ -69,9 +71,75 @@ async function main() {
     });
   });
 
-  // Socket.IO connection handler
+  // Socket.IO connection handler with JWT authentication
+  io.use(async (socket, next) => {
+    try {
+      // Skip auth for desktop agents (they use agent credentials)
+      const isDesktopAgent = socket.handshake.auth?.type === 'desktop';
+      if (isDesktopAgent) {
+        socket.data.type = 'desktop';
+        return next();
+      }
+
+      // Check if Auth0 is configured
+      if (!isAuth0Configured()) {
+        logger.warn('Auth0 not configured - allowing unauthenticated socket connection');
+        socket.data.type = 'web';
+        return next();
+      }
+
+      // Extract token from auth or query
+      const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+
+      if (!token || typeof token !== 'string') {
+        return next(new Error('Authentication required'));
+      }
+
+      // Verify JWT token
+      const payload = await verifyToken(token);
+
+      if (!payload || !payload.sub) {
+        return next(new Error('Invalid token'));
+      }
+
+      // Find or create user by auth0Id
+      let user = await User.findOne({ auth0Id: payload.sub }).lean();
+
+      if (!user) {
+        // Create user from token claims
+        const newUser = new User({
+          auth0Id: payload.sub,
+          email: payload.email || `${payload.sub}@placeholder.com`,
+          name: payload.name || 'User',
+          picture: payload.picture,
+        });
+        await newUser.save();
+        user = await User.findOne({ auth0Id: payload.sub }).lean();
+        logger.info('Created user from socket connection', { auth0Id: payload.sub });
+      }
+
+      if (!user) {
+        return next(new Error('Failed to create or find user'));
+      }
+
+      // Attach user info to socket
+      socket.data.userId = user._id.toString();
+      socket.data.auth0Id = payload.sub as string;
+      socket.data.type = 'web';
+
+      logger.info(`Socket authenticated for user: ${user._id}`);
+      next();
+    } catch (error) {
+      logger.error('Socket authentication error', error);
+      next(new Error('Authentication failed'));
+    }
+  });
+
   io.on('connection', (socket) => {
-    logger.info(`Client connected: ${socket.id}`);
+    logger.info(`Client connected: ${socket.id}`, { 
+      userId: socket.data.userId,
+      type: socket.data.type 
+    });
 
     // Determine client type based on initial handshake or wait for registration
     socket.data.type = 'web'; // Default, will be updated on registration

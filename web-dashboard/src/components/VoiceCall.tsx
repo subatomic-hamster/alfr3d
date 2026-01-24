@@ -8,12 +8,15 @@ interface VoiceCallProps {
   userId: string;
 }
 
-export function VoiceCall({ userId: _userId }: VoiceCallProps) {
+export function VoiceCall({ userId }: VoiceCallProps) {
   const [callState, setCallState] = useState<CallState>({ status: 'idle' });
   const [isMuted, setIsMuted] = useState(false);
   const [transcript, setTranscript] = useState<string>('');
   const [aiResponse, setAiResponse] = useState<string>('');
   const [duration, setDuration] = useState(0);
+
+  // Log userId for debugging (will be used when implementing user-specific calls)
+  console.debug('VoiceCall for user:', userId);
 
   // Listen for call status updates
   useSocketEvent('call_status', (data) => {

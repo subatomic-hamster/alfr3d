@@ -3,7 +3,7 @@
  */
 
 import { io, Socket } from 'socket.io-client';
-import type { SocketEvents, SearchQuery, SearchResult, CallState, DesktopAgent } from '@/types';
+import type { SocketEvents, SearchQuery } from '@/types';
 
 const SOCKET_URL = import.meta.env.VITE_SOCKET_URL || 'http://localhost:3001';
 
@@ -11,11 +11,74 @@ type EventCallback<K extends keyof SocketEvents> = (data: SocketEvents[K]) => vo
 
 class SocketClient {
   private socket: Socket | null = null;
-  private eventHandlers: Map<string, Set<EventCallback<any>>> = new Map();
+  private eventHandlers: Map<string, Set<EventCallback<keyof SocketEvents>>> = new Map();
+  private token: string | null = null;
   public connected = false;
 
   /**
-   * Connect to the server
+   * Connect to the server with authentication
+   */
+  async connectWithAuth(token: string | null): Promise<void> {
+    this.token = token;
+    
+    if (this.socket?.connected) {
+      // If already connected with same auth, no need to reconnect
+      console.log('Socket already connected');
+      return;
+    }
+
+    // Disconnect existing socket if any
+    if (this.socket) {
+      this.socket.disconnect();
+      this.socket = null;
+    }
+
+    return new Promise((resolve, reject) => {
+      console.log('Connecting to socket server:', SOCKET_URL);
+
+      this.socket = io(SOCKET_URL, {
+        transports: ['websocket', 'polling'],
+        reconnectionAttempts: 5,
+        reconnectionDelay: 1000,
+        timeout: 10000,
+        auth: token ? { token } : undefined,
+      });
+
+      this.socket.on('connect', () => {
+        console.log('Socket connected:', this.socket?.id);
+        this.connected = true;
+        resolve();
+      });
+
+      this.socket.on('connect_error', (error) => {
+        console.error('Socket connection error:', error.message);
+        this.connected = false;
+        
+        // If auth error, don't reject immediately - might need to refresh token
+        if (error.message === 'Authentication required' || error.message === 'Invalid token') {
+          console.warn('Socket authentication failed - token may need refresh');
+        }
+        
+        reject(error);
+      });
+
+      this.socket.on('disconnect', (reason) => {
+        console.log('Socket disconnected:', reason);
+        this.connected = false;
+      });
+
+      this.socket.on('reconnect', (attemptNumber) => {
+        console.log('Socket reconnected after', attemptNumber, 'attempts');
+        this.connected = true;
+      });
+
+      // Set up event forwarding
+      this.setupEventForwarding();
+    });
+  }
+
+  /**
+   * Connect to the server (legacy - without explicit auth)
    */
   async connect(userId?: string): Promise<void> {
     if (this.socket?.connected) {
@@ -31,14 +94,15 @@ class SocketClient {
         reconnectionAttempts: 5,
         reconnectionDelay: 1000,
         timeout: 10000,
+        auth: this.token ? { token: this.token } : undefined,
       });
 
       this.socket.on('connect', () => {
-        console.log('✅ Socket connected:', this.socket?.id);
+        console.log('Socket connected:', this.socket?.id);
         this.connected = true;
 
-        // Register user if userId provided
-        if (userId) {
+        // Register user if userId provided (legacy mode)
+        if (userId && !this.token) {
           this.emit('register_user', { userId });
         }
 
@@ -74,7 +138,16 @@ class SocketClient {
       this.socket.disconnect();
       this.socket = null;
       this.connected = false;
+      this.token = null;
     }
+  }
+
+  /**
+   * Update the auth token (for token refresh)
+   */
+  setToken(token: string | null): void {
+    this.token = token;
+    // If connected, the token will be used on next reconnection
   }
 
   /**
@@ -128,7 +201,7 @@ class SocketClient {
     ];
 
     events.forEach((event) => {
-      this.socket!.on(event, (data: any) => {
+      this.socket!.on(event, (data: SocketEvents[typeof event]) => {
         console.log('Received event:', event, data);
         const handlers = this.eventHandlers.get(event);
         if (handlers) {
@@ -175,8 +248,3 @@ class SocketClient {
 
 // Export singleton instance
 export const socketClient = new SocketClient();
-
-// Auto-connect on module load
-socketClient.connect().catch((error) => {
-  console.error('Failed to auto-connect socket:', error);
-});
