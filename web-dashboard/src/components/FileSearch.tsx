@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { Search, File, Folder, Download, Share2, Clock, Filter, X } from 'lucide-react';
+import { Search, File, Folder, Download, Share2, Clock, Filter, X, Loader2, Check, AlertCircle } from 'lucide-react';
 import { useSocketEvent } from '@/hooks/useSocket';
 import { socketClient } from '@/lib/socket';
 import type { FileInfo, SearchResult, SearchQuery } from '@/types';
@@ -24,6 +24,14 @@ const FILE_TYPES = [
   { value: '.zip,.rar,.7z', label: 'Archives' },
 ] as const;
 
+interface FileAction {
+  filePath: string;
+  type: 'download' | 'share';
+  status: 'pending' | 'success' | 'error';
+  message?: string;
+  url?: string;
+}
+
 export function FileSearch() {
   const [query, setQuery] = useState('');
   const [timeRange, setTimeRange] = useState<SearchQuery['timeRange']>(undefined);
@@ -31,11 +39,48 @@ export function FileSearch() {
   const [results, setResults] = useState<SearchResult | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [showFilters, setShowFilters] = useState(false);
+  const [fileActions, setFileActions] = useState<Map<string, FileAction>>(new Map());
+  const [error, setError] = useState<string | null>(null);
 
   // Listen for search results
   useSocketEvent('search_results', (data) => {
     setResults(data);
     setIsSearching(false);
+    if (!data.success) {
+      setError('Search failed. Make sure your desktop agent is running.');
+    } else {
+      setError(null);
+    }
+  });
+
+  // Listen for errors
+  useSocketEvent('error', (data) => {
+    setError(data.message);
+    setIsSearching(false);
+  });
+
+  // Listen for AI response (file ready notification from server)
+  useSocketEvent('ai_response', (data) => {
+    // When a file is ready, the server sends an ai_response with the file URL
+    // This is a simplified approach - in production you'd want a dedicated event
+    if (data.text.startsWith('File ready:') && data.audioUrl) {
+      // Update the file action status
+      setFileActions(prev => {
+        const updated = new Map(prev);
+        // Find the pending action and update it
+        for (const [path, action] of updated) {
+          if (action.status === 'pending') {
+            updated.set(path, {
+              ...action,
+              status: 'success',
+              url: data.audioUrl,
+            });
+            break;
+          }
+        }
+        return updated;
+      });
+    }
   });
 
   const handleSearch = useCallback((e: React.FormEvent) => {
@@ -43,6 +88,7 @@ export function FileSearch() {
     if (!query.trim()) return;
 
     setIsSearching(true);
+    setError(null);
     const searchQuery: SearchQuery = {
       query: query.trim(),
       maxResults: 50,
@@ -58,6 +104,80 @@ export function FileSearch() {
 
     socketClient.searchFiles(searchQuery);
   }, [query, timeRange, fileType]);
+
+  const handleDownload = useCallback((file: FileInfo) => {
+    // Mark file as being processed
+    setFileActions(prev => {
+      const updated = new Map(prev);
+      updated.set(file.path, {
+        filePath: file.path,
+        type: 'download',
+        status: 'pending',
+      });
+      return updated;
+    });
+
+    // Request file from server (this will be routed to the desktop agent)
+    // Note: This uses voice_command as a generic way to trigger actions
+    // In a production app, you'd want a dedicated socket event
+    socketClient.sendVoiceCommand('send_file', { filePath: file.path });
+
+    // Set a timeout to handle cases where the file doesn't arrive
+    setTimeout(() => {
+      setFileActions(prev => {
+        const updated = new Map(prev);
+        const action = updated.get(file.path);
+        if (action?.status === 'pending') {
+          updated.set(file.path, {
+            ...action,
+            status: 'error',
+            message: 'Request timed out. Please try again.',
+          });
+        }
+        return updated;
+      });
+    }, 30000); // 30 second timeout
+  }, []);
+
+  const handleShare = useCallback((file: FileInfo) => {
+    // Mark file as being processed
+    setFileActions(prev => {
+      const updated = new Map(prev);
+      updated.set(file.path, {
+        filePath: file.path,
+        type: 'share',
+        status: 'pending',
+      });
+      return updated;
+    });
+
+    // Request file upload to get a shareable link
+    socketClient.sendVoiceCommand('send_file', { filePath: file.path });
+
+    // Set a timeout
+    setTimeout(() => {
+      setFileActions(prev => {
+        const updated = new Map(prev);
+        const action = updated.get(file.path);
+        if (action?.status === 'pending') {
+          updated.set(file.path, {
+            ...action,
+            status: 'error',
+            message: 'Request timed out. Please try again.',
+          });
+        }
+        return updated;
+      });
+    }, 30000);
+  }, []);
+
+  const copyShareLink = useCallback((url: string) => {
+    navigator.clipboard.writeText(url).then(() => {
+      alert('Link copied to clipboard!');
+    }).catch(() => {
+      alert('Failed to copy link. URL: ' + url);
+    });
+  }, []);
 
   const formatFileSize = (bytes: number): string => {
     if (bytes === 0) return '0 B';
@@ -90,6 +210,66 @@ export function FileSearch() {
   };
 
   const hasFilters = timeRange || fileType;
+
+  const getActionButton = (file: FileInfo, type: 'download' | 'share') => {
+    const action = fileActions.get(file.path);
+    const Icon = type === 'download' ? Download : Share2;
+    
+    if (action?.type === type) {
+      if (action.status === 'pending') {
+        return (
+          <button className="p-2 hover:bg-secondary rounded-lg" disabled>
+            <Loader2 className="w-4 h-4 animate-spin" />
+          </button>
+        );
+      }
+      if (action.status === 'success' && action.url) {
+        if (type === 'download') {
+          return (
+            <a
+              href={action.url}
+              download={file.name}
+              className="p-2 hover:bg-secondary rounded-lg text-green-500"
+              title="Download ready - click to download"
+            >
+              <Check className="w-4 h-4" />
+            </a>
+          );
+        } else {
+          return (
+            <button
+              onClick={() => copyShareLink(action.url!)}
+              className="p-2 hover:bg-secondary rounded-lg text-green-500"
+              title="Click to copy share link"
+            >
+              <Check className="w-4 h-4" />
+            </button>
+          );
+        }
+      }
+      if (action.status === 'error') {
+        return (
+          <button
+            onClick={() => type === 'download' ? handleDownload(file) : handleShare(file)}
+            className="p-2 hover:bg-secondary rounded-lg text-red-500"
+            title={action.message || 'Failed - click to retry'}
+          >
+            <AlertCircle className="w-4 h-4" />
+          </button>
+        );
+      }
+    }
+
+    return (
+      <button
+        onClick={() => type === 'download' ? handleDownload(file) : handleShare(file)}
+        className="p-2 hover:bg-secondary rounded-lg"
+        title={type === 'download' ? 'Download' : 'Share'}
+      >
+        <Icon className="w-4 h-4" />
+      </button>
+    );
+  };
 
   return (
     <div className="flex flex-col h-full">
@@ -159,11 +339,28 @@ export function FileSearch() {
         </form>
       </div>
 
+      {/* Error banner */}
+      {error && (
+        <div className="p-3 bg-destructive/10 border-b border-destructive/20 flex items-center gap-2 text-destructive">
+          <AlertCircle className="w-4 h-4" />
+          <span className="text-sm">{error}</span>
+          <button
+            onClick={() => setError(null)}
+            className="ml-auto p-1 hover:bg-destructive/20 rounded"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       {/* Results */}
       <div className="flex-1 overflow-auto p-4">
         {isSearching ? (
           <div className="flex items-center justify-center h-40">
-            <div className="animate-spin w-8 h-8 border-2 border-primary border-t-transparent rounded-full" />
+            <div className="text-center">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
+              <p className="mt-2 text-muted-foreground">Searching your files...</p>
+            </div>
           </div>
         ) : results ? (
           <>
@@ -198,18 +395,8 @@ export function FileSearch() {
                     </div>
 
                     <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <button
-                        className="p-2 hover:bg-secondary rounded-lg"
-                        title="Download"
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
-                      <button
-                        className="p-2 hover:bg-secondary rounded-lg"
-                        title="Share"
-                      >
-                        <Share2 className="w-4 h-4" />
-                      </button>
+                      {getActionButton(file, 'download')}
+                      {getActionButton(file, 'share')}
                     </div>
                   </div>
                 ))}

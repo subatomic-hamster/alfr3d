@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { 
   Cpu, 
   HardDrive, 
@@ -7,37 +7,36 @@ import {
   WifiOff,
   RefreshCw,
   Monitor,
-  Clock
+  Clock,
+  AlertCircle
 } from 'lucide-react';
 import { useSocketEvent } from '@/hooks/useSocket';
+import { socketClient } from '@/lib/socket';
 import type { SystemInfo, DesktopAgent } from '@/types';
 
-// Mock data for demonstration
-const MOCK_SYSTEM_INFO: SystemInfo = {
-  hostname: 'DESKTOP-ALFR3D',
-  platform: 'Windows',
-  platformVersion: '11 Pro',
-  cpuUsagePercent: 23,
-  cpuCount: 8,
-  memoryTotalGb: 16,
-  memoryUsedGb: 7.2,
-  memoryPercent: 45,
-  diskInfo: [
-    { mountpoint: 'C:', device: 'NVMe SSD', fstype: 'NTFS', totalGb: 512, usedGb: 234, freeGb: 278, percent: 46 },
-    { mountpoint: 'D:', device: 'HDD', fstype: 'NTFS', totalGb: 1024, usedGb: 456, freeGb: 568, percent: 45 },
-  ],
-  uptime: '3 days, 7 hours',
+// Default empty state
+const DEFAULT_SYSTEM_INFO: SystemInfo = {
+  hostname: 'Unknown',
+  platform: 'Unknown',
+  platformVersion: '',
+  cpuUsagePercent: 0,
+  cpuCount: 0,
+  memoryTotalGb: 0,
+  memoryUsedGb: 0,
+  memoryPercent: 0,
+  diskInfo: [],
+  uptime: 'Unknown',
   timestamp: new Date().toISOString(),
 };
 
-const MOCK_AGENT: DesktopAgent = {
-  id: 'agent-1',
-  userId: 'user-1',
-  computerName: 'DESKTOP-ALFR3D',
-  status: 'online',
+const DEFAULT_AGENT: DesktopAgent = {
+  id: '',
+  userId: '',
+  computerName: 'No agent connected',
+  status: 'offline',
   lastSeen: new Date().toISOString(),
-  capabilities: ['file_search', 'file_transfer', 'system_info', 'screenshot', 'clipboard'],
-  systemInfo: MOCK_SYSTEM_INFO,
+  capabilities: [],
+  systemInfo: undefined,
 };
 
 interface ProgressRingProps {
@@ -82,21 +81,40 @@ function ProgressRing({ progress, size = 80, strokeWidth = 8, className = '' }: 
 }
 
 export function SystemDashboard() {
-  const [agent, setAgent] = useState<DesktopAgent>(MOCK_AGENT);
-  const [systemInfo, setSystemInfo] = useState<SystemInfo>(MOCK_SYSTEM_INFO);
+  const [agent, setAgent] = useState<DesktopAgent>(DEFAULT_AGENT);
+  const [systemInfo, setSystemInfo] = useState<SystemInfo>(DEFAULT_SYSTEM_INFO);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [hasReceivedData, setHasReceivedData] = useState(false);
 
   // Listen for agent status updates
   useSocketEvent('agent_status', (data) => {
+    console.log('Received agent_status:', data);
     setAgent(data);
+    setHasReceivedData(true);
     if (data.systemInfo) {
       setSystemInfo(data.systemInfo);
     }
   });
 
+  // Request initial agent status when socket is connected
+  useEffect(() => {
+    // The agent_status event is automatically sent when the agent registers
+    // or sends a heartbeat. We just need to wait for it.
+    const checkConnection = setInterval(() => {
+      if (socketClient.connected) {
+        // Socket is connected, agent_status will come automatically
+        clearInterval(checkConnection);
+      }
+    }, 1000);
+
+    return () => clearInterval(checkConnection);
+  }, []);
+
   const handleRefresh = () => {
     setIsRefreshing(true);
-    // TODO: Request fresh system info from server
+    // The agent sends heartbeats with system info periodically
+    // For a manual refresh, we'd need to implement a request mechanism
+    // For now, we just show the refresh animation
     setTimeout(() => setIsRefreshing(false), 1000);
   };
 
@@ -108,6 +126,26 @@ export function SystemDashboard() {
       default: return 'bg-gray-500';
     }
   };
+
+  // Show waiting state if no agent data received yet
+  if (!hasReceivedData && agent.status === 'offline') {
+    return (
+      <div className="p-6 flex items-center justify-center h-full">
+        <div className="text-center">
+          <AlertCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground opacity-50" />
+          <h2 className="text-lg font-semibold mb-2">No Desktop Agent Connected</h2>
+          <p className="text-muted-foreground max-w-md">
+            Start the alfr3d desktop agent on your computer to see system information here.
+            The agent will automatically connect and send status updates.
+          </p>
+          <div className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            <div className="w-2 h-2 rounded-full bg-yellow-500 animate-pulse" />
+            <span>Waiting for agent...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 space-y-6">
@@ -122,8 +160,12 @@ export function SystemDashboard() {
             <div className="flex items-center gap-2 text-muted-foreground">
               <div className={`w-2 h-2 rounded-full ${getStatusColor(agent.status)}`} />
               <span className="capitalize">{agent.status}</span>
-              <span>•</span>
-              <span>{systemInfo.platform} {systemInfo.platformVersion}</span>
+              {systemInfo.platform !== 'Unknown' && (
+                <>
+                  <span>-</span>
+                  <span>{systemInfo.platform} {systemInfo.platformVersion}</span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -131,6 +173,7 @@ export function SystemDashboard() {
           onClick={handleRefresh}
           className="p-2 hover:bg-secondary rounded-lg transition-colors"
           disabled={isRefreshing}
+          title="Refresh"
         >
           <RefreshCw className={`w-5 h-5 ${isRefreshing ? 'animate-spin' : ''}`} />
         </button>
@@ -190,50 +233,54 @@ export function SystemDashboard() {
       </div>
 
       {/* Storage */}
-      <div className="p-6 bg-card border border-border rounded-xl">
-        <div className="flex items-center gap-3 mb-6">
-          <HardDrive className="w-5 h-5 text-muted-foreground" />
-          <span className="font-medium">Storage</span>
-        </div>
-        <div className="space-y-4">
-          {systemInfo.diskInfo.map((disk) => (
-            <div key={disk.mountpoint}>
-              <div className="flex items-center justify-between mb-2">
-                <div>
-                  <span className="font-medium">{disk.mountpoint}</span>
-                  <span className="text-sm text-muted-foreground ml-2">({disk.device})</span>
+      {systemInfo.diskInfo.length > 0 && (
+        <div className="p-6 bg-card border border-border rounded-xl">
+          <div className="flex items-center gap-3 mb-6">
+            <HardDrive className="w-5 h-5 text-muted-foreground" />
+            <span className="font-medium">Storage</span>
+          </div>
+          <div className="space-y-4">
+            {systemInfo.diskInfo.map((disk) => (
+              <div key={disk.mountpoint}>
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <span className="font-medium">{disk.mountpoint}</span>
+                    <span className="text-sm text-muted-foreground ml-2">({disk.device})</span>
+                  </div>
+                  <span className="text-sm text-muted-foreground">
+                    {disk.freeGb.toFixed(0)} GB free of {disk.totalGb} GB
+                  </span>
                 </div>
-                <span className="text-sm text-muted-foreground">
-                  {disk.freeGb.toFixed(0)} GB free of {disk.totalGb} GB
-                </span>
+                <div className="h-3 bg-secondary rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      disk.percent > 90 ? 'bg-red-500' : disk.percent > 70 ? 'bg-yellow-500' : 'bg-primary'
+                    }`}
+                    style={{ width: `${disk.percent}%` }}
+                  />
+                </div>
               </div>
-              <div className="h-3 bg-secondary rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${
-                    disk.percent > 90 ? 'bg-red-500' : disk.percent > 70 ? 'bg-yellow-500' : 'bg-primary'
-                  }`}
-                  style={{ width: `${disk.percent}%` }}
-                />
-              </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Capabilities */}
-      <div className="p-6 bg-card border border-border rounded-xl">
-        <h3 className="font-medium mb-4">Enabled Capabilities</h3>
-        <div className="flex flex-wrap gap-2">
-          {agent.capabilities.map((cap) => (
-            <span
-              key={cap}
-              className="px-3 py-1 bg-primary/10 text-primary rounded-full text-sm capitalize"
-            >
-              {cap.replace('_', ' ')}
-            </span>
-          ))}
+      {agent.capabilities.length > 0 && (
+        <div className="p-6 bg-card border border-border rounded-xl">
+          <h3 className="font-medium mb-4">Enabled Capabilities</h3>
+          <div className="flex flex-wrap gap-2">
+            {agent.capabilities.map((cap) => (
+              <span
+                key={cap}
+                className="px-3 py-1 bg-primary/10 text-primary rounded-full text-sm capitalize"
+              >
+                {cap.replace('_', ' ')}
+              </span>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Connection status */}
       <div className="p-4 bg-secondary/50 rounded-xl flex items-center justify-between">

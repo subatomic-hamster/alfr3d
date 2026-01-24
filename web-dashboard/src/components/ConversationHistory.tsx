@@ -1,54 +1,65 @@
-import { useState } from 'react';
-import { MessageSquare, Phone, Monitor, Calendar, ChevronRight, User, Bot } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import { MessageSquare, Phone, Monitor, Calendar, ChevronRight, User, Bot, Loader2, RefreshCw, Trash2 } from 'lucide-react';
 import type { Conversation } from '@/types';
-
-// Mock data for demonstration
-const MOCK_CONVERSATIONS: Conversation[] = [
-  {
-    id: '1',
-    userId: 'user-1',
-    title: 'File search for project docs',
-    summary: 'Searched for and sent project documentation files',
-    messages: [
-      { id: 'm1', conversationId: '1', role: 'user', content: 'Find my project presentation from last week', timestamp: '2026-01-23T10:30:00Z' },
-      { id: 'm2', conversationId: '1', role: 'assistant', content: 'I found 3 presentations from last week. The most recent one is "Q4_Project_Update.pptx" modified on January 20th. Would you like me to send it to you?', timestamp: '2026-01-23T10:30:15Z' },
-      { id: 'm3', conversationId: '1', role: 'user', content: 'Yes, send it to my email', timestamp: '2026-01-23T10:30:45Z' },
-      { id: 'm4', conversationId: '1', role: 'assistant', content: 'Done! I\'ve sent Q4_Project_Update.pptx to your email. The file is 2.4 MB.', timestamp: '2026-01-23T10:31:00Z' },
-    ],
-    startedAt: '2026-01-23T10:30:00Z',
-    endedAt: '2026-01-23T10:31:30Z',
-    source: 'phone',
-  },
-  {
-    id: '2',
-    userId: 'user-1',
-    title: 'System status check',
-    summary: 'Checked computer status and battery level',
-    messages: [
-      { id: 'm5', conversationId: '2', role: 'user', content: 'How\'s my computer doing?', timestamp: '2026-01-22T15:00:00Z' },
-      { id: 'm6', conversationId: '2', role: 'assistant', content: 'Your computer is running well! CPU usage is at 23%, memory at 45% (7.2 GB of 16 GB used). Battery is at 78% and charging. All systems are operational.', timestamp: '2026-01-22T15:00:10Z' },
-    ],
-    startedAt: '2026-01-22T15:00:00Z',
-    endedAt: '2026-01-22T15:01:00Z',
-    source: 'web',
-  },
-  {
-    id: '3',
-    userId: 'user-1',
-    title: 'Photo organization',
-    summary: 'Helped organize vacation photos',
-    messages: [
-      { id: 'm7', conversationId: '3', role: 'user', content: 'Find all my photos from December', timestamp: '2026-01-21T09:00:00Z' },
-      { id: 'm8', conversationId: '3', role: 'assistant', content: 'I found 247 photos from December in your Pictures folder. They span from December 1st to December 31st. Would you like me to organize them by date or location?', timestamp: '2026-01-21T09:00:20Z' },
-    ],
-    startedAt: '2026-01-21T09:00:00Z',
-    source: 'phone',
-  },
-];
+import { apiClient } from '@/lib/api';
+import { useAuth } from '@/auth';
 
 export function ConversationHistory() {
-  const [conversations] = useState<Conversation[]>(MOCK_CONVERSATIONS);
+  const { getAccessToken, isAuthenticated } = useAuth();
+  const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedConversation, setSelectedConversation] = useState<Conversation | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchConversations = useCallback(async () => {
+    setIsLoading(true);
+    setError(null);
+
+    try {
+      const token = await getAccessToken();
+      const response = await apiClient.getConversations({ limit: 50 }, token ?? undefined);
+
+      if (response.success && response.data) {
+        setConversations(response.data);
+      } else {
+        setError(response.error || 'Failed to load conversations');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load conversations');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [getAccessToken]);
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchConversations();
+    }
+  }, [isAuthenticated, fetchConversations]);
+
+  const handleDeleteConversation = async (convId: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+
+    if (!confirm('Are you sure you want to delete this conversation?')) {
+      return;
+    }
+
+    try {
+      const token = await getAccessToken();
+      const response = await apiClient.deleteConversation(convId, token ?? undefined);
+
+      if (response.success) {
+        setConversations((prev) => prev.filter((c) => c.id !== convId));
+        if (selectedConversation?.id === convId) {
+          setSelectedConversation(null);
+        }
+      } else {
+        alert(response.error || 'Failed to delete conversation');
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to delete conversation');
+    }
+  };
 
   const formatDate = (dateStr: string): string => {
     const date = new Date(dateStr);
@@ -86,48 +97,102 @@ export function ConversationHistory() {
     return `${mins} min`;
   };
 
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-center">
+          <Loader2 className="w-8 h-8 mx-auto animate-spin text-primary" />
+          <p className="mt-2 text-muted-foreground">Loading conversations...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex items-center justify-center h-full">
+        <div className="text-center">
+          <MessageSquare className="w-12 h-12 mx-auto mb-4 text-destructive opacity-50" />
+          <p className="text-destructive">{error}</p>
+          <button
+            onClick={fetchConversations}
+            className="mt-4 px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex h-full">
       {/* Conversation list */}
       <div className={`${selectedConversation ? 'hidden md:flex' : 'flex'} flex-col w-full md:w-80 lg:w-96 border-r border-border`}>
-        <div className="p-4 border-b border-border">
-          <h2 className="text-lg font-semibold">Conversations</h2>
-          <p className="text-sm text-muted-foreground">{conversations.length} total</p>
+        <div className="p-4 border-b border-border flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold">Conversations</h2>
+            <p className="text-sm text-muted-foreground">{conversations.length} total</p>
+          </div>
+          <button
+            onClick={fetchConversations}
+            className="p-2 hover:bg-secondary rounded-lg transition-colors"
+            title="Refresh"
+          >
+            <RefreshCw className="w-4 h-4" />
+          </button>
         </div>
 
         <div className="flex-1 overflow-auto">
-          {conversations.map((conv) => (
-            <button
-              key={conv.id}
-              onClick={() => setSelectedConversation(conv)}
-              className={`w-full p-4 text-left border-b border-border hover:bg-accent/50 transition-colors ${
-                selectedConversation?.id === conv.id ? 'bg-accent' : ''
-              }`}
-            >
-              <div className="flex items-start gap-3">
-                <div className="p-2 bg-secondary rounded-lg">
-                  {getSourceIcon(conv.source)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="font-medium truncate">{conv.title}</p>
-                    <span className="text-xs text-muted-foreground whitespace-nowrap">
-                      {formatDate(conv.startedAt)}
-                    </span>
+          {conversations.length === 0 ? (
+            <div className="p-8 text-center text-muted-foreground">
+              <MessageSquare className="w-12 h-12 mx-auto mb-4 opacity-50" />
+              <p>No conversations yet</p>
+              <p className="text-sm mt-1">Start chatting to see your history here</p>
+            </div>
+          ) : (
+            conversations.map((conv) => (
+              <button
+                key={conv.id}
+                onClick={() => setSelectedConversation(conv)}
+                className={`w-full p-4 text-left border-b border-border hover:bg-accent/50 transition-colors group ${
+                  selectedConversation?.id === conv.id ? 'bg-accent' : ''
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <div className="p-2 bg-secondary rounded-lg">
+                    {getSourceIcon(conv.source)}
                   </div>
-                  <p className="text-sm text-muted-foreground truncate mt-1">
-                    {conv.summary || conv.messages[conv.messages.length - 1]?.content}
-                  </p>
-                  <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
-                    <span>{conv.messages.length} messages</span>
-                    <span>•</span>
-                    <span>{getDuration(conv)}</span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="font-medium truncate">{conv.title}</p>
+                      <span className="text-xs text-muted-foreground whitespace-nowrap">
+                        {formatDate(conv.startedAt)}
+                      </span>
+                    </div>
+                    <p className="text-sm text-muted-foreground truncate mt-1">
+                      {conv.summary || conv.messages[conv.messages.length - 1]?.content || 'No messages'}
+                    </p>
+                    <div className="flex items-center gap-2 mt-2 text-xs text-muted-foreground">
+                      <span>{conv.messages.length} messages</span>
+                      <span>-</span>
+                      <span>{getDuration(conv)}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={(e) => handleDeleteConversation(conv.id, e)}
+                      className="p-1 opacity-0 group-hover:opacity-100 hover:bg-destructive/20 hover:text-destructive rounded transition-all"
+                      title="Delete conversation"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                    <ChevronRight className="w-5 h-5 text-muted-foreground" />
                   </div>
                 </div>
-                <ChevronRight className="w-5 h-5 text-muted-foreground" />
-              </div>
-            </button>
-          ))}
+              </button>
+            ))
+          )}
         </div>
       </div>
 
@@ -158,37 +223,46 @@ export function ConversationHistory() {
 
           {/* Messages */}
           <div className="flex-1 overflow-auto p-4 space-y-4">
-            {selectedConversation.messages.map((message) => (
-              <div
-                key={message.id}
-                className={`flex gap-3 ${message.role === 'user' ? 'flex-row-reverse' : ''}`}
-              >
-                <div className={`p-2 rounded-full ${
-                  message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-secondary'
-                }`}>
-                  {message.role === 'user' ? (
-                    <User className="w-4 h-4" />
-                  ) : (
-                    <Bot className="w-4 h-4" />
-                  )}
-                </div>
-                <div className={`max-w-[80%] ${message.role === 'user' ? 'text-right' : ''}`}>
-                  <div className={`p-3 rounded-lg ${
-                    message.role === 'user'
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-card border border-border'
-                  }`}>
-                    <p>{message.content}</p>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {new Date(message.timestamp).toLocaleTimeString([], {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                    })}
-                  </p>
+            {selectedConversation.messages.length === 0 ? (
+              <div className="flex items-center justify-center h-full text-muted-foreground">
+                <div className="text-center">
+                  <MessageSquare className="w-12 h-12 mx-auto mb-4 opacity-50" />
+                  <p>No messages in this conversation</p>
                 </div>
               </div>
-            ))}
+            ) : (
+              selectedConversation.messages.map((message) => (
+                <div
+                  key={message.id}
+                  className={`flex gap-3 ${message.role === 'user' ? 'flex-row-reverse' : ''}`}
+                >
+                  <div className={`p-2 rounded-full ${
+                    message.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-secondary'
+                  }`}>
+                    {message.role === 'user' ? (
+                      <User className="w-4 h-4" />
+                    ) : (
+                      <Bot className="w-4 h-4" />
+                    )}
+                  </div>
+                  <div className={`max-w-[80%] ${message.role === 'user' ? 'text-right' : ''}`}>
+                    <div className={`p-3 rounded-lg ${
+                      message.role === 'user'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-card border border-border'
+                    }`}>
+                      <p>{message.content}</p>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {new Date(message.timestamp).toLocaleTimeString([], {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       ) : (
