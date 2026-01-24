@@ -22,15 +22,15 @@ alfr3d/
 ## Tech Stack
 
 | Component        | Technology                                     |
-|-----------------|------------------------------------------------|
-| Primary AI      | Gemini API (multimodal, 2M token context)      |
-| Voice Interface | ElevenLabs API (TTS, natural voice)            |
-| Database        | MongoDB Atlas (flexible schema, vector search) |
-| Infrastructure  | Vultr (WebSocket server, file storage)         |
-| Phone Calls     | Twilio (voice routing, recording)              |
-| Desktop Agent   | Python (socket.io, watchdog)                   |
-| Web Dashboard   | React + Vite + Tailwind CSS v4                 |
-| Face Recognition| face-api.js                                    |
+| ---------------- | ---------------------------------------------- |
+| Primary AI       | Gemini API (multimodal, 2M token context)      |
+| Voice Interface  | ElevenLabs API (TTS, natural voice)            |
+| Database         | MongoDB Atlas (flexible schema, vector search) |
+| Infrastructure   | Vultr (WebSocket server, file storage)         |
+| Phone Calls      | Twilio (voice routing, recording)              |
+| Desktop Agent    | Python (socket.io, watchdog)                   |
+| Web Dashboard    | React + Vite + Tailwind CSS v4                 |
+| Face Recognition | face-api.js                                    |
 
 ## Build/Lint/Test Commands
 
@@ -75,6 +75,7 @@ npm run typecheck                 # TypeScript type check
 ## Code Style Guidelines
 
 ### Python (Desktop Agent)
+
 - **Formatter:** Ruff (line length 88)
 - **Type hints:** Required for all function signatures
 - **Docstrings:** Google style for public functions
@@ -83,6 +84,7 @@ npm run typecheck                 # TypeScript type check
 - **Naming:** `snake_case` for functions/variables, `PascalCase` for classes
 
 ### TypeScript/JavaScript (Server, Web, Mobile)
+
 - **Formatter:** Prettier (printWidth: 100, singleQuote: true)
 - **Linter:** ESLint with TypeScript rules
 - **Types:** Strict TypeScript, no `any` without justification
@@ -91,6 +93,7 @@ npm run typecheck                 # TypeScript type check
 - **Async:** Use async/await over raw promises
 
 ### React Components
+
 - **Functional components** with hooks (no class components)
 - **Props:** Define interfaces, destructure in signature
 - **State:** Use `useState`, `useReducer` for local; context/store for global
@@ -99,6 +102,7 @@ npm run typecheck                 # TypeScript type check
 ## Error Handling
 
 ### Python
+
 ```python
 from loguru import logger
 
@@ -113,19 +117,20 @@ except Exception as e:
 ```
 
 ### TypeScript
+
 ```typescript
-import { logger } from '@/lib/logger';
+import { logger } from "@/lib/logger";
 
 try {
-  const result = await processCommand(transcript);
-  return result;
+    const result = await processCommand(transcript);
+    return result;
 } catch (error) {
-  if (error instanceof ValidationError) {
-    logger.warn('Invalid command', { error: error.message });
-    return { error: 'Invalid command format' };
-  }
-  logger.error('Command processing failed', { error });
-  throw error;
+    if (error instanceof ValidationError) {
+        logger.warn("Invalid command", { error: error.message });
+        return { error: "Invalid command format" };
+    }
+    logger.error("Command processing failed", { error });
+    throw error;
 }
 ```
 
@@ -145,28 +150,33 @@ VULTR_SERVER_URL=
 ```
 
 ## API Design Conventions
+
 - **WebSocket events:** `snake_case` (e.g., `search_files`, `voice_command`)
 - **REST endpoints:** kebab-case paths, camelCase body fields
 - **Response format:** `{ success: boolean, data?: T, error?: string }`
 
 ## Database Conventions
+
 - **Collections:** Plural nouns (`users`, `conversations`, `contacts`)
 - **Fields:** `camelCase`
 - **Timestamps:** Always include `createdAt`, `updatedAt` as ISO strings
 - **IDs:** Use MongoDB ObjectId, reference by `userId`, `conversationId`, etc.
 
 ## Git Conventions
+
 - **Branch naming:** `feature/description`, `fix/description`, `chore/description`
 - **Commits:** Conventional commits (`feat:`, `fix:`, `docs:`, `refactor:`, `test:`)
 - **PR titles:** Same as conventional commits format
 
 ## Testing Guidelines
+
 - Write tests for business logic and API endpoints
 - Mock external services (Gemini, ElevenLabs, Twilio)
 - Use descriptive test names: `test_search_files_returns_matching_extensions`
 - Integration tests for WebSocket communication between components
 
 ## Security Notes
+
 - Never log API keys or user credentials
 - Sanitize user input before Gemini prompts
 - Validate file paths to prevent directory traversal

@@ -115,15 +115,15 @@ src/alfr3d/
 
 The agent responds to the following events from the server:
 
-| Event | Description |
-|-------|-------------|
-| `search_files` | Search for files matching criteria |
-| `upload_file` | Upload a file to the server |
-| `get_system_info` | Get system status information |
-| `take_screenshot` | Capture a screenshot |
-| `clipboard_get` | Get clipboard content |
-| `clipboard_set` | Set clipboard content |
-| `ping` | Health check |
+| Event             | Description                        |
+| ----------------- | ---------------------------------- |
+| `search_files`    | Search for files matching criteria |
+| `upload_file`     | Upload a file to the server        |
+| `get_system_info` | Get system status information      |
+| `take_screenshot` | Capture a screenshot               |
+| `clipboard_get`   | Get clipboard content              |
+| `clipboard_set`   | Set clipboard content              |
+| `ping`            | Health check                       |
 
 ## Development
 
