@@ -1,5 +1,9 @@
 /**
  * Auth0 JWT authentication middleware
+ * 
+ * Supports two modes:
+ * 1. With audience: Uses express-oauth2-jwt-bearer for full API token validation
+ * 2. Without audience: Uses manual JWKS verification for ID token validation
  */
 
 import { auth, requiredScopes } from 'express-oauth2-jwt-bearer';
@@ -25,9 +29,54 @@ export interface AuthInfo {
   token: string;
 }
 
-// Check if Auth0 is configured
+// Check if Auth0 is configured (only domain is required)
 export const isAuth0Configured = (): boolean => {
+  return !!config.auth0Domain;
+};
+
+// Check if full Auth0 API validation is configured (requires audience)
+const isFullAuth0Configured = (): boolean => {
   return !!(config.auth0Domain && config.auth0Audience);
+};
+
+/**
+ * JWKS client for verifying tokens
+ */
+const jwksClientInstance = isAuth0Configured()
+  ? jwksClient({
+      jwksUri: `https://${config.auth0Domain}/.well-known/jwks.json`,
+      cache: true,
+      cacheMaxAge: 86400000, // 24 hours
+    })
+  : null;
+
+/**
+ * Manual JWT verification middleware (used when no audience is configured)
+ */
+const createManualJwtCheck = () => {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    const authHeader = req.headers.authorization;
+
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+
+    const token = authHeader.split(' ')[1];
+
+    try {
+      const payload = await verifyToken(token);
+      if (!payload) {
+        return res.status(401).json({ error: 'Invalid token' });
+      }
+
+      // Attach auth info to request (mimics express-oauth2-jwt-bearer)
+      (req as any).auth = { payload };
+      next();
+    } catch (error) {
+      logger.error('JWT verification failed', { error });
+      return res.status(401).json({ error: 'Token verification failed' });
+    }
+  };
 };
 
 // Create JWT validator middleware
@@ -40,11 +89,18 @@ const createJwtCheck = () => {
     };
   }
 
-  return auth({
-    audience: config.auth0Audience,
-    issuerBaseURL: `https://${config.auth0Domain}/`,
-    tokenSigningAlg: 'RS256',
-  });
+  // If audience is configured, use express-oauth2-jwt-bearer
+  if (isFullAuth0Configured()) {
+    return auth({
+      audience: config.auth0Audience,
+      issuerBaseURL: `https://${config.auth0Domain}/`,
+      tokenSigningAlg: 'RS256',
+    });
+  }
+
+  // Otherwise, use manual verification (for ID tokens without audience)
+  logger.info('Auth0 configured without audience - using manual token verification');
+  return createManualJwtCheck();
 };
 
 export const jwtCheck = createJwtCheck();
@@ -53,7 +109,7 @@ export const jwtCheck = createJwtCheck();
  * Middleware to check required scopes (for future use with API permissions)
  */
 export const checkScopes = (scopes: string[]) => {
-  if (!isAuth0Configured()) {
+  if (!isFullAuth0Configured()) {
     return (_req: Request, _res: Response, next: NextFunction) => next();
   }
   return requiredScopes(scopes);
@@ -62,36 +118,28 @@ export const checkScopes = (scopes: string[]) => {
 /**
  * Optional auth middleware - doesn't fail if no token, but extracts user info if present
  */
-export const optionalAuth = (req: Request, res: Response, next: NextFunction) => {
+export const optionalAuth = async (req: Request, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return next();
   }
 
-  // If there's a token, try to validate it
-  jwtCheck(req, res, (err) => {
-    if (err) {
-      // Log but don't fail - token was invalid but auth is optional
-      logger.debug('Optional auth token validation failed', { error: err.message });
+  // Try to verify the token but don't fail if invalid
+  const token = authHeader.split(' ')[1];
+  try {
+    const payload = await verifyToken(token);
+    if (payload) {
+      (req as any).auth = { payload };
     }
-    next();
-  });
+  } catch (error) {
+    logger.debug('Optional auth token validation failed', { error });
+  }
+  next();
 };
 
 /**
- * JWKS client for verifying Socket.IO tokens
- */
-const jwksClientInstance = isAuth0Configured()
-  ? jwksClient({
-      jwksUri: `https://${config.auth0Domain}/.well-known/jwks.json`,
-      cache: true,
-      cacheMaxAge: 86400000, // 24 hours
-    })
-  : null;
-
-/**
- * Verify a JWT token (for Socket.IO authentication)
+ * Verify a JWT token (for Socket.IO authentication and manual verification)
  */
 export async function verifyToken(token: string): Promise<JwtPayload | null> {
   if (!isAuth0Configured() || !jwksClientInstance) {
@@ -115,12 +163,18 @@ export async function verifyToken(token: string): Promise<JwtPayload | null> {
     const key = await jwksClientInstance.getSigningKey(kid);
     const signingKey = key.getPublicKey();
 
-    // Verify the token
-    const verified = jwt.verify(token, signingKey, {
+    // Build verify options - audience is optional
+    const verifyOptions: jwt.VerifyOptions = {
       algorithms: ['RS256'],
-      audience: config.auth0Audience,
       issuer: `https://${config.auth0Domain}/`,
-    });
+    };
+
+    if (config.auth0Audience) {
+      verifyOptions.audience = config.auth0Audience;
+    }
+
+    // Verify the token
+    const verified = jwt.verify(token, signingKey, verifyOptions);
 
     return verified as JwtPayload;
   } catch (error) {
@@ -138,7 +192,7 @@ export function getUserFromRequest(req: Request): {
   name?: string;
   picture?: string;
 } | null {
-  // Access auth payload from the request (set by express-oauth2-jwt-bearer)
+  // Access auth payload from the request (set by express-oauth2-jwt-bearer or manual verification)
   const authReq = req as any;
   const payload = authReq.auth?.payload;
   
@@ -149,9 +203,9 @@ export function getUserFromRequest(req: Request): {
   const audience = config.auth0Audience;
   return {
     auth0Id: payload.sub as string,
-    email: (payload.email || payload[`${audience}/email`]) as string | undefined,
-    name: (payload.name || payload[`${audience}/name`]) as string | undefined,
-    picture: (payload.picture || payload[`${audience}/picture`]) as string | undefined,
+    email: (payload.email || (audience ? payload[`${audience}/email`] : undefined)) as string | undefined,
+    name: (payload.name || (audience ? payload[`${audience}/name`] : undefined)) as string | undefined,
+    picture: (payload.picture || (audience ? payload[`${audience}/picture`] : undefined)) as string | undefined,
   };
 }
 

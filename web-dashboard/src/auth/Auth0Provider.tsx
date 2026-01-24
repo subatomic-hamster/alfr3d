@@ -2,10 +2,17 @@
  * Auth0 Provider configuration
  */
 
-import { Auth0Provider, Auth0ProviderOptions } from '@auth0/auth0-react';
-import { ReactNode } from 'react';
+import { Auth0Provider } from '@auth0/auth0-react';
+import type { Auth0ProviderOptions } from '@auth0/auth0-react';
+import type { ReactNode } from 'react';
 
-const AUTH0_DOMAIN = import.meta.env.VITE_AUTH0_DOMAIN || '';
+// Clean up domain - remove protocol and trailing paths if present
+const rawDomain = import.meta.env.VITE_AUTH0_DOMAIN || '';
+const AUTH0_DOMAIN = rawDomain
+  .replace(/^https?:\/\//, '')  // Remove http:// or https://
+  .replace(/\/.*$/, '')          // Remove any path after domain
+  .trim();
+
 const AUTH0_CLIENT_ID = import.meta.env.VITE_AUTH0_CLIENT_ID || '';
 const AUTH0_AUDIENCE = import.meta.env.VITE_AUTH0_AUDIENCE || '';
 const AUTH0_CALLBACK_URL = import.meta.env.VITE_AUTH0_CALLBACK_URL || window.location.origin;
