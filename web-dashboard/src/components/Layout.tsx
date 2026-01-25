@@ -1,5 +1,5 @@
 import { NavLink, useLocation } from 'react-router-dom';
-import { Phone, Search, MessageSquare, Monitor, Menu, X, LogOut, User as UserIcon, MessagesSquare, ScanFace, UserCircle } from 'lucide-react';
+import { Search, MessageSquare, Monitor, Menu, X, LogOut, User as UserIcon, MessagesSquare, ScanFace, UserCircle } from 'lucide-react';
 import { useState } from 'react';
 import { useAuth } from '@/auth';
 
@@ -8,9 +8,8 @@ interface LayoutProps {
 }
 
 const NAV_ITEMS = [
-  { to: '/', icon: Phone, label: 'Call' },
+  { to: '/', icon: ScanFace, label: 'Faces' },
   { to: '/chat', icon: MessagesSquare, label: 'Chat' },
-  { to: '/faces', icon: ScanFace, label: 'Faces' },
   { to: '/contacts', icon: UserCircle, label: 'Contacts' },
   { to: '/files', icon: Search, label: 'Files' },
   { to: '/history', icon: MessageSquare, label: 'History' },
