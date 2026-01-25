@@ -1,6 +1,7 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { 
   Layout, 
+  VoiceCall, 
   FileSearch, 
   ConversationHistory, 
   SystemDashboard,
@@ -74,15 +75,11 @@ function AppContent() {
           path="/" 
           element={
             <ProtectedRoute>
-              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
-                <FaceRecognition />
+              <div className="flex items-center justify-center min-h-[calc(100vh-4rem)] md:min-h-screen p-4 pb-20 md:pb-4">
+                <VoiceCall userId={user?.auth0Id || 'anonymous'} />
               </div>
             </ProtectedRoute>
           } 
-        />
-        <Route 
-          path="/faces" 
-          element={<Navigate to="/" replace />}
         />
         <Route 
           path="/files" 
@@ -120,6 +117,16 @@ function AppContent() {
             <ProtectedRoute>
               <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
                 <Chat />
+              </div>
+            </ProtectedRoute>
+          } 
+        />
+        <Route 
+          path="/faces" 
+          element={
+            <ProtectedRoute>
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+                <FaceRecognition />
               </div>
             </ProtectedRoute>
           } 

@@ -27,15 +27,11 @@ import {
   Building,
   Tag,
   CheckCircle,
-  Phone,
-  PhoneOff,
-  Volume2,
 } from 'lucide-react';
 import { useFaceDetection, type FaceDetectionOptions } from '@/hooks/useFaceDetection';
 import { useFaceRecognition, type RecognizedFace } from '@/hooks/useFaceRecognition';
 import { useElevenLabsTranscription } from '@/hooks/useElevenLabsTranscription';
 import { useConversationAnalysis, type PendingContactSuggestion, type AutoCreatedContact } from '@/hooks/useConversationAnalysis';
-import { useVoiceCall } from '@/hooks/useVoiceCall';
 import type { Contact, ContactMetadata } from '@/types';
 import type { StorageMode } from '@/lib/hybridContactService';
 import type { ExtractedContactInfo } from '@/lib/api';
@@ -339,15 +335,6 @@ function AutoCreateToast({
 }
 
 /**
- * Format seconds into MM:SS display
- */
-function formatCallDuration(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-}
-
-/**
  * AI Contact Suggestion Card Component
  */
 function AISuggestionCard({
@@ -464,10 +451,8 @@ export function FaceRecognition() {
   const [showAISuggestions, setShowAISuggestions] = useState(true);
   const [showDataTools, setShowDataTools] = useState(false);
   const [autoCreateToasts, setAutoCreateToasts] = useState<AutoCreatedContact[]>([]);
-  const [sidebarTab, setSidebarTab] = useState<'faces' | 'conversation'>('faces');
   const canvasOverlayRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const messagesEndRef = useRef<HTMLDivElement>(null);
   
   // Ref to track faces for auto-create callback
   const recognizedFacesRef = useRef<RecognizedFace[]>([]);
@@ -521,18 +506,6 @@ export function FaceRecognition() {
     enableVAD: true,
     vadThreshold: 0.015,
     minSpeechDurationMs: 500,
-  });
-
-  // Voice call hook for talking to Alfr3d
-  const voiceCall = useVoiceCall({
-    autoPlayAudio: true,
-    playbackRate: 1.15,
-    onMessage: () => {
-      // Auto-switch to conversation tab when call is active and we get messages
-      if (sidebarTab !== 'conversation') {
-        setSidebarTab('conversation');
-      }
-    },
   });
 
   /**
@@ -661,19 +634,6 @@ export function FaceRecognition() {
     }
   }, [transcriptHistory, addTranscript]);
 
-  // Feed final transcripts to voice call when call is active
-  useEffect(() => {
-    const lastHistory = transcriptHistory[transcriptHistory.length - 1];
-    if (lastHistory && lastHistory.isFinal && voiceCall.isCallActive) {
-      voiceCall.processTranscript(lastHistory.transcript);
-    }
-  }, [transcriptHistory, voiceCall]);
-
-  // Auto-scroll conversation messages
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [voiceCall.messages]);
-
   // Clear transcript buffer when camera stops
   useEffect(() => {
     if (!isWebcamActive) {
@@ -740,10 +700,6 @@ export function FaceRecognition() {
     if (isWebcamActive) {
       stopDetection();
       stopListening();
-      // End voice call if active
-      if (voiceCall.isCallActive) {
-        voiceCall.endCall();
-      }
     } else {
       await startDetection();
       // Auto-start speech recognition if available
@@ -751,21 +707,7 @@ export function FaceRecognition() {
         startListening();
       }
     }
-  }, [isWebcamActive, startDetection, stopDetection, isSpeechAvailable, startListening, stopListening, voiceCall]);
-
-  const handleToggleVoiceCall = useCallback(async () => {
-    if (voiceCall.isCallActive) {
-      voiceCall.endCall();
-      setSidebarTab('faces');
-    } else {
-      await voiceCall.startCall();
-      setSidebarTab('conversation');
-      // Ensure mic is on when starting call
-      if (!isListening && isSpeechAvailable) {
-        startListening();
-      }
-    }
-  }, [voiceCall, isListening, isSpeechAvailable, startListening]);
+  }, [isWebcamActive, startDetection, stopDetection, isSpeechAvailable, startListening, stopListening]);
 
   const handleAddContact = useCallback(
     async (name: string, metadata?: { relationship?: string; notes?: string; organization?: string; tags?: string[] }) => {
@@ -883,7 +825,7 @@ export function FaceRecognition() {
     }
   }, [acceptSuggestion]);
 
-  const error = detectionError || recognitionError || speechError || analysisError || voiceCall.error;
+  const error = detectionError || recognitionError || speechError || analysisError;
   const knownFaces = recognizedFaces.filter((f) => f.contact);
   const unknownFaces = recognizedFaces.filter((f) => !f.contact);
 
@@ -1153,22 +1095,6 @@ export function FaceRecognition() {
                     </div>
                   </div>
                 )}
-
-                {/* Voice call status overlay */}
-                {isWebcamActive && voiceCall.isCallActive && (
-                  <div className="absolute top-4 left-4 flex items-center gap-2 bg-green-600/90 px-3 py-2 rounded-full">
-                    <Phone className="w-4 h-4 text-white" />
-                    <span className="text-white text-sm font-medium">
-                      {formatCallDuration(voiceCall.callDuration)}
-                    </span>
-                    {voiceCall.isProcessing && (
-                      <Loader2 className="w-4 h-4 text-white animate-spin" />
-                    )}
-                    {voiceCall.isSpeaking && (
-                      <Volume2 className="w-4 h-4 text-white animate-pulse" />
-                    )}
-                  </div>
-                )}
               </div>
 
               {/* Controls */}
@@ -1210,31 +1136,6 @@ export function FaceRecognition() {
                       <MicOff className="w-5 h-5" />
                     ) : (
                       <Mic className="w-5 h-5" />
-                    )}
-                  </button>
-                )}
-
-                {/* Voice call button */}
-                {isWebcamActive && (
-                  <button
-                    onClick={handleToggleVoiceCall}
-                    className={`flex items-center gap-2 px-4 py-3 rounded-lg font-medium transition-colors ${
-                      voiceCall.isCallActive
-                        ? 'bg-red-500 text-white hover:bg-red-600'
-                        : 'bg-green-500 text-white hover:bg-green-600'
-                    }`}
-                    title={voiceCall.isCallActive ? 'End call' : 'Call Alfr3d'}
-                  >
-                    {voiceCall.isCallActive ? (
-                      <>
-                        <PhoneOff className="w-5 h-5" />
-                        End Call
-                      </>
-                    ) : (
-                      <>
-                        <Phone className="w-5 h-5" />
-                        Call Alfr3d
-                      </>
                     )}
                   </button>
                 )}
@@ -1341,132 +1242,11 @@ export function FaceRecognition() {
               )}
             </div>
 
-            {/* Sidebar - Face list, AI Suggestions, and Conversation */}
+            {/* Sidebar - Face list and AI Suggestions */}
             {isWebcamActive && (
               <div className="lg:w-80 space-y-4">
-                {/* Sidebar tabs */}
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => setSidebarTab('faces')}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-medium transition-colors ${
-                      sidebarTab === 'faces'
-                        ? 'bg-primary text-primary-foreground'
-                        : 'bg-secondary hover:bg-secondary/80'
-                    }`}
-                  >
-                    <Users className="w-4 h-4" />
-                    Faces
-                    {recognizedFaces.length > 0 && (
-                      <span className="text-xs bg-white/20 px-1.5 rounded-full">
-                        {recognizedFaces.length}
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    onClick={() => setSidebarTab('conversation')}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-medium transition-colors ${
-                      sidebarTab === 'conversation'
-                        ? 'bg-primary text-primary-foreground'
-                        : voiceCall.isCallActive
-                        ? 'bg-green-500/20 text-green-500 hover:bg-green-500/30'
-                        : 'bg-secondary hover:bg-secondary/80'
-                    }`}
-                  >
-                    <MessageSquare className="w-4 h-4" />
-                    Chat
-                    {voiceCall.messages.length > 0 && (
-                      <span className="text-xs bg-white/20 px-1.5 rounded-full">
-                        {voiceCall.messages.length}
-                      </span>
-                    )}
-                  </button>
-                </div>
-
-                {/* Conversation Tab Content */}
-                {sidebarTab === 'conversation' && (
-                  <div className="space-y-3">
-                    {/* Call status header */}
-                    {voiceCall.isCallActive ? (
-                      <div className="flex items-center justify-between p-3 bg-green-500/10 border border-green-500/30 rounded-lg">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                          <span className="text-sm font-medium text-green-500">Call Active</span>
-                          <span className="text-sm text-green-500/80">
-                            {formatCallDuration(voiceCall.callDuration)}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {voiceCall.isProcessing && (
-                            <Loader2 className="w-4 h-4 text-yellow-500 animate-spin" />
-                          )}
-                          {voiceCall.isSpeaking && (
-                            <Volume2 className="w-4 h-4 text-green-500 animate-pulse" />
-                          )}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="p-3 bg-secondary/50 border border-border rounded-lg text-center">
-                        <p className="text-sm text-muted-foreground">
-                          Click "Call Alfr3d" to start a voice conversation
-                        </p>
-                      </div>
-                    )}
-
-                    {/* Messages */}
-                    <div className="space-y-2 max-h-96 overflow-auto">
-                      {voiceCall.messages.length === 0 ? (
-                        <div className="p-4 text-center text-muted-foreground text-sm">
-                          {voiceCall.isCallActive 
-                            ? 'Start speaking to chat with Alfr3d...'
-                            : 'No messages yet'}
-                        </div>
-                      ) : (
-                        voiceCall.messages.map((message) => (
-                          <div
-                            key={message.id}
-                            className={`p-3 rounded-lg text-sm ${
-                              message.role === 'user'
-                                ? 'bg-primary/10 border border-primary/20 ml-4'
-                                : 'bg-secondary border border-border mr-4'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 mb-1">
-                              {message.role === 'user' ? (
-                                <User className="w-3 h-3 text-primary" />
-                              ) : (
-                                <Sparkles className="w-3 h-3 text-purple-500" />
-                              )}
-                              <span className="text-xs font-medium">
-                                {message.role === 'user' ? 'You' : 'Alfr3d'}
-                              </span>
-                              <span className="text-xs text-muted-foreground ml-auto">
-                                {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                              </span>
-                            </div>
-                            <p className="text-foreground">{message.content}</p>
-                          </div>
-                        ))
-                      )}
-                      <div ref={messagesEndRef} />
-                    </div>
-
-                    {/* Clear messages button */}
-                    {voiceCall.messages.length > 0 && (
-                      <button
-                        onClick={voiceCall.clearMessages}
-                        className="w-full text-xs text-muted-foreground hover:text-foreground py-2"
-                      >
-                        Clear conversation
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                {/* Faces Tab Content */}
-                {sidebarTab === 'faces' && (
-                  <>
-                    {/* AI Suggestions Panel - Only shows for low-confidence suggestions not auto-created */}
-                    {(pendingSuggestions.length > 0 || isAnalyzing) && showAISuggestions && (
+                {/* AI Suggestions Panel - Only shows for low-confidence suggestions not auto-created */}
+                {(pendingSuggestions.length > 0 || isAnalyzing) && showAISuggestions && (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-medium flex items-center gap-2">
@@ -1578,8 +1358,6 @@ export function FaceRecognition() {
                         </div>
                       ))}
                     </div>
-                  </>
-                )}
                   </>
                 )}
               </div>

@@ -1,3 +1,4 @@
+export { VoiceCall } from './VoiceCall';
 export { FileSearch } from './FileSearch';
 export { ConversationHistory } from './ConversationHistory';
 export { SystemDashboard } from './SystemDashboard';
