@@ -176,8 +176,11 @@ export interface ClientToServerEvents {
   // From desktop agents
   register_agent: (data: { agentId: string; userId: string; computerName: string; capabilities: string[] }) => void;
   agent_heartbeat: (data: { agentId: string; systemInfo: SystemInfo }) => void;
-  search_results: (data: SearchResult & { requestId: string }) => void;
+  search_results: (data: SearchResult & { requestId?: string }) => void;
   file_ready: (data: { requestId: string; fileUrl: string; fileName: string }) => void;
+  system_info: (data: { requestId?: string; success: boolean; data?: SystemInfo; error?: string }) => void;
+  screenshot_result: (data: { requestId?: string; success: boolean; data?: unknown; filePath?: string; error?: string }) => void;
+  clipboard_content: (data: { requestId?: string; success: boolean; text?: string; error?: string }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -193,8 +196,9 @@ export interface ServerToClientEvents {
   // To desktop agents
   search_request: (data: SearchQuery & { requestId: string }) => void;
   file_request: (data: { requestId: string; filePath: string }) => void;
-  take_screenshot: (data: { requestId: string }) => void;
+  take_screenshot: (data: { requestId: string; save?: boolean; format?: string }) => void;
   get_clipboard: (data: { requestId: string }) => void;
+  get_system_info: (data: { requestId: string }) => void;
 }
 
 export interface InterServerEvents {

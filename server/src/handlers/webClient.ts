@@ -4,7 +4,8 @@ import logger from '../lib/logger.js';
 import { isDatabaseConnected } from '../lib/database.js';
 import { Conversation, User, DesktopAgent } from '../models/index.js';
 import { geminiService, elevenLabsService, twilioService } from '../services/index.js';
-import { routeToAgent } from './desktopAgent.js';
+import type { ToolCall, ToolResult } from '../services/gemini.js';
+import { routeToAgent, getActiveAgents } from './desktopAgent.js';
 import config from '../config/index.js';
 import type {
   ClientToServerEvents,
@@ -33,8 +34,250 @@ function serializeError(error: unknown): { message: string; name?: string } {
 const activeConversations = new Map<string, { conversationId: string; history: AIMessage[] }>();
 // Store active calls
 const activeCalls = new Map<string, { userId: string; callSid: string }>();
+// Store pending tool requests: requestId -> { resolve, reject, toolName }
+const pendingToolRequests = new Map<string, { 
+  resolve: (result: unknown) => void; 
+  reject: (error: Error) => void;
+  toolName: string;
+  timeout: NodeJS.Timeout;
+}>();
+
+/**
+ * Check if user has an online desktop agent
+ */
+function hasDesktopAgent(io: TypedServer, userId: string): boolean {
+  const room = io.sockets.adapter.rooms.get(`user:${userId}`);
+  if (!room) return false;
+  
+  for (const socketId of room) {
+    const socket = io.sockets.sockets.get(socketId);
+    if (socket?.data.type === 'desktop') {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Execute a tool by routing to the desktop agent and waiting for response
+ */
+async function executeToolOnAgent(
+  io: TypedServer,
+  userId: string,
+  webSocketId: string,
+  toolCall: ToolCall
+): Promise<ToolResult> {
+  return new Promise((resolve, reject) => {
+    const requestId = uuidv4();
+    const TOOL_TIMEOUT = 30000; // 30 seconds
+
+    // Set up timeout
+    const timeout = setTimeout(() => {
+      pendingToolRequests.delete(requestId);
+      resolve({
+        name: toolCall.name,
+        result: null,
+        error: 'Tool execution timed out - desktop agent did not respond',
+      });
+    }, TOOL_TIMEOUT);
+
+    // Store pending request
+    pendingToolRequests.set(requestId, {
+      resolve: (result: unknown) => {
+        clearTimeout(timeout);
+        pendingToolRequests.delete(requestId);
+        resolve({
+          name: toolCall.name,
+          result,
+        });
+      },
+      reject: (error: Error) => {
+        clearTimeout(timeout);
+        pendingToolRequests.delete(requestId);
+        resolve({
+          name: toolCall.name,
+          result: null,
+          error: error.message,
+        });
+      },
+      toolName: toolCall.name,
+      timeout,
+    });
+
+    // Map Gemini tool names to desktop agent events
+    const toolEventMap: Record<string, string> = {
+      'search_files': 'search_request',
+      'get_system_info': 'get_system_info',
+      'take_screenshot': 'take_screenshot',
+      'get_clipboard': 'get_clipboard',
+    };
+
+    const event = toolEventMap[toolCall.name];
+    if (!event) {
+      clearTimeout(timeout);
+      pendingToolRequests.delete(requestId);
+      resolve({
+        name: toolCall.name,
+        result: null,
+        error: `Unknown tool: ${toolCall.name}`,
+      });
+      return;
+    }
+
+    // Send to desktop agent
+    const payload = { ...toolCall.args, requestId };
+    io.to(`user:${userId}`).emit(event as keyof ServerToClientEvents, payload as any);
+    
+    logger.info(`Sent tool request to desktop agent`, { 
+      tool: toolCall.name, 
+      event, 
+      requestId,
+      args: toolCall.args 
+    });
+  });
+}
+
+/**
+ * Format tool results into a human-readable response
+ */
+function formatToolResults(toolResults: ToolResult[]): string {
+  const parts: string[] = [];
+
+  for (const result of toolResults) {
+    if (result.error) {
+      parts.push(`**${result.name}**: Error - ${result.error}`);
+      continue;
+    }
+
+    switch (result.name) {
+      case 'get_system_info': {
+        const data = result.result as any;
+        if (data?.data) {
+          const info = data.data;
+          parts.push(`**System Status:**
+- **CPU**: ${info.cpuPercent?.toFixed(1) || 'N/A'}% usage
+- **Memory**: ${info.memoryPercent?.toFixed(1) || 'N/A'}% used (${formatBytes(info.memoryUsed)} / ${formatBytes(info.memoryTotal)})
+- **Disk**: ${info.diskPercent?.toFixed(1) || 'N/A'}% used (${formatBytes(info.diskUsed)} / ${formatBytes(info.diskTotal)})
+- **Uptime**: ${formatUptime(info.uptime)}
+- **Platform**: ${info.platform || 'Unknown'}`);
+        }
+        break;
+      }
+      case 'search_files': {
+        const data = result.result as any;
+        if (data?.files && data.files.length > 0) {
+          const fileList = data.files.slice(0, 10).map((f: any) => 
+            `  - ${f.name} (${formatBytes(f.size)}) - ${f.path}`
+          ).join('\n');
+          parts.push(`**Found ${data.totalFound} file(s)** in ${data.searchTimeMs}ms:\n${fileList}`);
+          if (data.totalFound > 10) {
+            parts.push(`  ... and ${data.totalFound - 10} more`);
+          }
+        } else {
+          parts.push(`**No files found** matching your search.`);
+        }
+        break;
+      }
+      case 'take_screenshot': {
+        const data = result.result as any;
+        if (data?.success) {
+          parts.push(`**Screenshot captured** successfully${data.filePath ? ` and saved to: ${data.filePath}` : ''}`);
+        }
+        break;
+      }
+      case 'get_clipboard': {
+        const data = result.result as any;
+        if (data?.success && data.text) {
+          const preview = data.text.length > 200 ? data.text.substring(0, 200) + '...' : data.text;
+          parts.push(`**Clipboard contents:**\n\`\`\`\n${preview}\n\`\`\``);
+        } else {
+          parts.push(`**Clipboard is empty** or couldn't be read.`);
+        }
+        break;
+      }
+      default:
+        parts.push(`**${result.name}**: ${JSON.stringify(result.result)}`);
+    }
+  }
+
+  return parts.join('\n\n');
+}
+
+function formatBytes(bytes: number | undefined): string {
+  if (bytes === undefined || bytes === null) return 'N/A';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (bytes >= 1024 && i < units.length - 1) {
+    bytes /= 1024;
+    i++;
+  }
+  return `${bytes.toFixed(1)} ${units[i]}`;
+}
+
+function formatUptime(seconds: number | undefined): string {
+  if (seconds === undefined || seconds === null) return 'N/A';
+  const days = Math.floor(seconds / 86400);
+  const hours = Math.floor((seconds % 86400) / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  
+  const parts = [];
+  if (days > 0) parts.push(`${days}d`);
+  if (hours > 0) parts.push(`${hours}h`);
+  if (minutes > 0) parts.push(`${minutes}m`);
+  return parts.join(' ') || '< 1m';
+}
 
 export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): void {
+  // Handle tool responses from desktop agents (these come to the server, not directly to web client)
+  // We need to listen for these on all sockets and route them appropriately
+  socket.on('system_info' as any, (data: any) => {
+    const requestId = data.requestId;
+    if (requestId && pendingToolRequests.has(requestId)) {
+      const pending = pendingToolRequests.get(requestId)!;
+      if (data.success) {
+        pending.resolve(data);
+      } else {
+        pending.reject(new Error(data.error || 'Unknown error'));
+      }
+    }
+  });
+
+  socket.on('search_results' as any, (data: any) => {
+    const requestId = data.requestId;
+    if (requestId && pendingToolRequests.has(requestId)) {
+      const pending = pendingToolRequests.get(requestId)!;
+      if (data.success) {
+        pending.resolve(data);
+      } else {
+        pending.reject(new Error(data.error || 'Search failed'));
+      }
+    }
+  });
+
+  socket.on('screenshot_result' as any, (data: any) => {
+    const requestId = data.requestId;
+    if (requestId && pendingToolRequests.has(requestId)) {
+      const pending = pendingToolRequests.get(requestId)!;
+      if (data.success) {
+        pending.resolve(data);
+      } else {
+        pending.reject(new Error(data.error || 'Screenshot failed'));
+      }
+    }
+  });
+
+  socket.on('clipboard_content' as any, (data: any) => {
+    const requestId = data.requestId;
+    if (requestId && pendingToolRequests.has(requestId)) {
+      const pending = pendingToolRequests.get(requestId)!;
+      if (data.success) {
+        pending.resolve(data);
+      } else {
+        pending.reject(new Error(data.error || 'Clipboard read failed'));
+      }
+    }
+  });
+
   // User registration
   socket.on('register_user', async (data) => {
     const { userId } = data;
@@ -157,7 +400,11 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
         return;
       }
 
-      const aiResponse = await geminiService.chat(
+      // Check if user has a desktop agent connected for tool calls
+      const agentAvailable = hasDesktopAgent(io, userId);
+
+      // Use chatWithTools to allow Gemini to call desktop agent functions
+      const chatResult = await geminiService.chatWithTools(
         {
           userId,
           conversationId: context.conversationId,
@@ -165,6 +412,71 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
         },
         content
       );
+
+      let aiResponse: string;
+
+      if (chatResult.requiresToolExecution && chatResult.toolCalls) {
+        // Gemini wants to call tools
+        logger.info('Gemini requested tool calls', { 
+          tools: chatResult.toolCalls.map(t => t.name),
+          agentAvailable 
+        });
+
+        if (!agentAvailable) {
+          // No desktop agent - inform user
+          aiResponse = `I'd like to help you with that, but I need your desktop agent to be connected to access your computer. Please make sure the alfr3d desktop agent is running.
+
+The tools I wanted to use: ${chatResult.toolCalls.map(t => t.name).join(', ')}`;
+        } else {
+          // Execute tools on desktop agent
+          const toolResults: ToolResult[] = [];
+          
+          for (const toolCall of chatResult.toolCalls) {
+            logger.info(`Executing tool: ${toolCall.name}`, { args: toolCall.args });
+            const result = await executeToolOnAgent(io, userId, socket.id, toolCall);
+            toolResults.push(result);
+            logger.info(`Tool result for ${toolCall.name}`, { 
+              success: !result.error,
+              error: result.error 
+            });
+          }
+
+          // Get final response from Gemini with tool results
+          try {
+            aiResponse = await geminiService.continueWithToolResults(
+              {
+                userId,
+                conversationId: context.conversationId,
+                history: context.history.slice(0, -1),
+              },
+              content,
+              chatResult.toolCalls,
+              toolResults
+            );
+
+            // If Gemini returns empty, format results ourselves
+            if (!aiResponse || aiResponse.trim() === '') {
+              aiResponse = formatToolResults(toolResults);
+            }
+          } catch (continueError) {
+            // If continuing fails, format results ourselves
+            logger.error('Failed to continue with tool results', serializeError(continueError));
+            aiResponse = formatToolResults(toolResults);
+          }
+        }
+      } else {
+        // No tools needed, use the text response
+        aiResponse = chatResult.textResponse || '';
+      }
+
+      // Validate AI response - don't emit empty responses
+      if (!aiResponse || aiResponse.trim() === '') {
+        logger.warn('Gemini returned empty response');
+        socket.emit('ai_response', {
+          text: "I apologize, but I couldn't generate a response. Please try again.",
+        });
+        return;
+      }
 
       // Add AI response to history
       context.history.push({
