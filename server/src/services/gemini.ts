@@ -422,6 +422,12 @@ class GeminiService {
             const response = result.response;
             const text = response.text();
 
+            // Ensure we return a non-empty response
+            if (!text || text.trim() === '') {
+                logger.warn('Gemini returned empty text response');
+                return "I'm sorry, I couldn't generate a response. Please try again.";
+            }
+
             return text;
         } catch (error) {
             logger.error("Gemini chat error", error);

@@ -124,11 +124,13 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
   socket.on('search_results', (data) => {
     const { requestId, ...results } = data;
 
-    const pending = pendingRequests.get(requestId);
-    if (pending) {
-      // Forward results to the requesting web client
-      io.to(pending.webSocketId).emit('search_results', results as SearchResult);
-      pendingRequests.delete(requestId);
+    if (requestId) {
+      const pending = pendingRequests.get(requestId);
+      if (pending) {
+        // Forward results to the requesting web client
+        io.to(pending.webSocketId).emit('search_results', results as SearchResult);
+        pendingRequests.delete(requestId);
+      }
     }
   });
 

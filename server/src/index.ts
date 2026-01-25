@@ -19,6 +19,7 @@ import {
   analyzeRouter,
   transcribeRouter,
 } from './routes/index.js';
+import { DesktopAgent } from './models/index.js';
 import type {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -162,14 +163,37 @@ async function main() {
     }
   });
 
-  io.on('connection', (socket) => {
+  io.on('connection', async (socket) => {
     logger.info(`Client connected: ${socket.id}`, { 
       userId: socket.data.userId,
       type: socket.data.type 
     });
 
-    // Determine client type based on initial handshake or wait for registration
-    socket.data.type = 'web'; // Default, will be updated on registration
+    // Auto-join user room for authenticated web clients
+    if (socket.data.type === 'web' && socket.data.userId) {
+      socket.join(`user:${socket.data.userId}`);
+      logger.info(`Web client auto-joined room: user:${socket.data.userId}`);
+
+      // Send current agent status to newly connected web client
+      if (isDatabaseConnected()) {
+        try {
+          const agents = await DesktopAgent.find({ userId: socket.data.userId });
+          for (const agent of agents) {
+            socket.emit('agent_status', {
+              id: agent.agentId,
+              userId: agent.userId.toString(),
+              computerName: agent.computerName,
+              status: agent.status,
+              lastSeen: agent.lastSeen.toISOString(),
+              capabilities: agent.capabilities,
+              systemInfo: agent.systemInfo,
+            });
+          }
+        } catch (error) {
+          logger.error('Failed to fetch agents for new web client', error);
+        }
+      }
+    }
 
     // Set up handlers for both types
     setupDesktopAgentHandlers(io, socket);

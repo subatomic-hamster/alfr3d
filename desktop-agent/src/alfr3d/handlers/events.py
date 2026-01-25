@@ -214,12 +214,14 @@ def register_handlers() -> None:
     async def handle_get_system_info(data: dict[str, Any]) -> None:
         """Handle system info requests."""
         _get_logger().info("Received get_system_info request")
+        request_id = data.get("requestId", "")
 
         try:
             info = get_system_info()
             await client.emit(
                 "system_info",
                 {
+                    "requestId": request_id,
                     "success": True,
                     "data": info.to_dict(),
                 },
@@ -230,6 +232,7 @@ def register_handlers() -> None:
             await client.emit(
                 "system_info",
                 {
+                    "requestId": request_id,
                     "success": False,
                     "error": str(e),
                 },
@@ -240,10 +243,12 @@ def register_handlers() -> None:
         """Handle screenshot requests.
 
         Expected data:
+            requestId: str - Request ID for routing response back
             save: bool - Whether to save to disk
             format: str - Image format (PNG, JPEG)
         """
         _get_logger().info(f"Received take_screenshot request: {data}")
+        request_id = data.get("requestId", "")
 
         try:
             screenshot = await capture_screenshot(
@@ -254,6 +259,7 @@ def register_handlers() -> None:
                 await client.emit(
                     "screenshot_result",
                     {
+                        "requestId": request_id,
                         "success": False,
                         "error": "Failed to capture screenshot",
                     },
@@ -268,6 +274,7 @@ def register_handlers() -> None:
             await client.emit(
                 "screenshot_result",
                 {
+                    "requestId": request_id,
                     "success": True,
                     "data": screenshot.to_dict(),
                     "filePath": str(file_path) if file_path else None,
@@ -279,6 +286,7 @@ def register_handlers() -> None:
             await client.emit(
                 "screenshot_result",
                 {
+                    "requestId": request_id,
                     "success": False,
                     "error": str(e),
                 },
