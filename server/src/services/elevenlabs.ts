@@ -72,10 +72,11 @@ class ElevenLabsService {
     }
 
     const voice = voiceId || this.voiceId;
+    // Optimized settings for more natural, expressive speech
     const voiceSettings: VoiceSettings = {
-      stability: 0.5,
-      similarity_boost: 0.75,
-      style: 0.5,
+      stability: 0.35,        // Lower stability for more expressive/varied intonation
+      similarity_boost: 0.8,  // Higher for better voice clarity
+      style: 0.65,            // Higher style for more emotion and natural pacing
       use_speaker_boost: true,
       ...settings,
     };
@@ -92,7 +93,7 @@ class ElevenLabsService {
           },
           body: JSON.stringify({
             text,
-            model_id: 'eleven_turbo_v2_5',
+            model_id: 'eleven_turbo_v2_5',  // Fast model with good quality
             voice_settings: voiceSettings,
           }),
         }
@@ -135,8 +136,10 @@ class ElevenLabsService {
             text,
             model_id: 'eleven_turbo_v2_5',
             voice_settings: {
-              stability: 0.5,
-              similarity_boost: 0.75,
+              stability: 0.35,       // More expressive
+              similarity_boost: 0.8, // Better clarity
+              style: 0.65,           // More natural emotion
+              use_speaker_boost: true,
             },
           }),
         }

@@ -195,7 +195,7 @@ export interface SocketEvents {
   call_status: CallState;
   agent_status: DesktopAgent;
   transcript: { text: string; isFinal: boolean };
-  ai_response: { text: string; audioUrl?: string };
+  ai_response: { text: string; audioUrl?: string; audioData?: string };
   error: { message: string; code?: string };
 }
 

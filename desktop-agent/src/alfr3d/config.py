@@ -1,10 +1,35 @@
 """Configuration management for alfr3d desktop agent."""
 
+import platform
+import socket
 from pathlib import Path
 from typing import Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def get_default_computer_name() -> str:
+    """Get the system's hostname as default computer name.
+
+    Returns:
+        System hostname or 'Unknown' if detection fails.
+    """
+    try:
+        # Try to get the hostname
+        hostname = socket.gethostname()
+        if hostname and hostname != "localhost":
+            return hostname
+
+        # Fallback to platform node name
+        node = platform.node()
+        if node and node != "localhost":
+            return node
+
+        # Last resort: use system type
+        return f"{platform.system()}-{platform.machine()}"
+    except Exception:
+        return "Unknown"
 
 
 class Settings(BaseSettings):
@@ -43,7 +68,7 @@ class Settings(BaseSettings):
     )
     computer_name: Optional[str] = Field(
         default=None,
-        description="Name of this computer",
+        description="Name of this computer (auto-detected if not set)",
     )
 
     # Search Configuration
@@ -76,6 +101,17 @@ class Settings(BaseSettings):
         default=True,
         description="Enable file system watching",
     )
+
+    @property
+    def effective_computer_name(self) -> str:
+        """Get the computer name, auto-detecting if not explicitly set.
+
+        Returns:
+            Computer name from config or auto-detected hostname.
+        """
+        if self.computer_name:
+            return self.computer_name
+        return get_default_computer_name()
 
     def get_search_paths(self) -> list[Path]:
         """Get list of paths to search for files.

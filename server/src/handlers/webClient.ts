@@ -198,13 +198,13 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
       }
 
       // Generate TTS if available
-      let audioUrl: string | undefined;
+      let audioData: string | undefined;
       if (elevenLabsService.isAvailable()) {
         try {
           const audioBuffer = await elevenLabsService.textToSpeech(aiResponse);
-          // In production, upload to cloud storage and get URL
-          // For now, we'll skip audio URL
-          audioUrl = undefined;
+          // Convert buffer to base64 for transmission over websocket
+          audioData = audioBuffer.toString('base64');
+          logger.debug('Generated TTS audio', { size: audioBuffer.length });
         } catch (ttsError) {
           logger.error('TTS generation failed', serializeError(ttsError));
         }
@@ -213,7 +213,7 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
       // Send response
       socket.emit('ai_response', {
         text: aiResponse,
-        audioUrl,
+        audioData, // Send base64 audio data instead of URL
       });
 
       // Update conversation title if this is the first exchange (and DB available)

@@ -47,7 +47,7 @@ def main() -> None:
         logger.info("alfr3d Desktop Agent starting...")
         logger.info("=" * 50)
         logger.info(f"User ID: {settings.user_id or 'Not configured'}")
-        logger.info(f"Computer: {settings.computer_name or 'Unknown'}")
+        logger.info(f"Computer: {settings.effective_computer_name}")
         logger.info(f"Server: {settings.vultr_server_url}")
         logger.info("=" * 50)
 

@@ -152,10 +152,10 @@ export function ConversationHistory() {
             </div>
           ) : (
             conversations.map((conv) => (
-              <button
+              <div
                 key={conv.id}
                 onClick={() => setSelectedConversation(conv)}
-                className={`w-full p-4 text-left border-b border-border hover:bg-accent/50 transition-colors group ${
+                className={`w-full p-4 text-left border-b border-border hover:bg-accent/50 transition-colors group cursor-pointer ${
                   selectedConversation?.id === conv.id ? 'bg-accent' : ''
                 }`}
               >
@@ -190,7 +190,7 @@ export function ConversationHistory() {
                     <ChevronRight className="w-5 h-5 text-muted-foreground" />
                   </div>
                 </div>
-              </button>
+              </div>
             ))
           )}
         </div>

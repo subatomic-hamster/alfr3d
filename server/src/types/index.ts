@@ -186,7 +186,7 @@ export interface ServerToClientEvents {
   call_status: (data: CallState) => void;
   agent_status: (data: DesktopAgent) => void;
   transcript: (data: { text: string; isFinal: boolean }) => void;
-  ai_response: (data: { text: string; audioUrl?: string }) => void;
+  ai_response: (data: { text: string; audioUrl?: string; audioData?: string }) => void;
   conversation_update: (data: Conversation) => void;
   error: (data: { message: string; code?: string }) => void;
 

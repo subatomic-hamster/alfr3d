@@ -11,6 +11,7 @@ interface ChatMessage {
   content: string;
   timestamp: Date;
   audioUrl?: string;
+  audioData?: string; // Base64 encoded audio
 }
 
 export function Chat() {
@@ -54,16 +55,39 @@ export function Chat() {
   // Listen for AI responses
   useSocketEvent('ai_response', (data) => {
     setIsLoading(false);
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `ai-${Date.now()}`,
-        role: 'assistant',
-        content: data.text,
-        timestamp: new Date(),
-        audioUrl: data.audioUrl,
-      },
-    ]);
+    const aiMessage: ChatMessage = {
+      id: `ai-${Date.now()}`,
+      role: 'assistant',
+      content: data.text,
+      timestamp: new Date(),
+      audioUrl: data.audioUrl,
+      audioData: data.audioData,
+    };
+    setMessages((prev) => [...prev, aiMessage]);
+    
+    // Auto-play audio if available
+    if (data.audioData) {
+      try {
+        // Convert base64 to blob and play
+        const binaryString = atob(data.audioData);
+        const bytes = new Uint8Array(binaryString.length);
+        for (let i = 0; i < binaryString.length; i++) {
+          bytes[i] = binaryString.charCodeAt(i);
+        }
+        const blob = new Blob([bytes], { type: 'audio/mpeg' });
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        
+        // Speed up playback slightly for more natural pacing
+        audio.playbackRate = 1.15; // 15% faster - adjust between 1.0-1.5 as needed
+        
+        audio.play().catch(err => console.error('Failed to play audio:', err));
+        // Clean up blob URL after playing
+        audio.onended = () => URL.revokeObjectURL(url);
+      } catch (err) {
+        console.error('Failed to decode audio:', err);
+      }
+    }
   });
 
   // Listen for errors

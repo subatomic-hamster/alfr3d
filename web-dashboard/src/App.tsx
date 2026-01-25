@@ -15,28 +15,42 @@ import {
   CallbackPage, 
   useAuth 
 } from '@/auth';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { socketClient } from '@/lib/socket';
+import { apiClient } from '@/lib/api';
 
 function AppContent() {
   const { user, isAuthenticated, isLoading, getAccessToken } = useAuth();
+  const [userInitialized, setUserInitialized] = useState(false);
 
-  // Initialize socket connection with auth token
+  // Initialize user in MongoDB and socket connection
   useEffect(() => {
     if (isLoading || !isAuthenticated || !user) {
       return;
     }
 
-    const initSocket = async () => {
+    const initUserAndSocket = async () => {
       try {
         const token = await getAccessToken();
+        
+        // Get or create user in MongoDB (this returns the MongoDB user with _id)
+        const response = await apiClient.getCurrentUser(token);
+        if (!response.success) {
+          console.error('Failed to initialize user:', response.error);
+          return;
+        }
+        
+        console.log('User initialized in MongoDB:', response.data);
+        setUserInitialized(true);
+        
+        // Connect socket with auth token
         await socketClient.connectWithAuth(token);
       } catch (error) {
-        console.error('Failed to connect socket:', error);
+        console.error('Failed to initialize user and socket:', error);
       }
     };
 
-    initSocket();
+    initUserAndSocket();
 
     return () => {
       // Don't disconnect on unmount to maintain connection across navigation

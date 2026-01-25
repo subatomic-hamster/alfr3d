@@ -9,7 +9,7 @@ import { connectDatabase, isDatabaseConnected } from './lib/database.js';
 import { setupDesktopAgentHandlers } from './handlers/desktopAgent.js';
 import { setupWebClientHandlers } from './handlers/webClient.js';
 import { verifyToken, isAuth0Configured } from './middleware/auth.js';
-import { User } from './models/index.js';
+import { User, DesktopAgent } from './models/index.js';
 import {
   conversationsRouter,
   usersRouter,
@@ -162,7 +162,7 @@ async function main() {
     }
   });
 
-  io.on('connection', (socket) => {
+  io.on('connection', async (socket) => {
     logger.info(`Client connected: ${socket.id}`, { 
       userId: socket.data.userId,
       type: socket.data.type 
@@ -170,6 +170,28 @@ async function main() {
 
     // Determine client type based on initial handshake or wait for registration
     socket.data.type = 'web'; // Default, will be updated on registration
+
+    // If authenticated web client, join user room and send agent status
+    if (socket.data.userId && socket.data.type === 'web') {
+      socket.join(`user:${socket.data.userId}`);
+      logger.info(`Web client joined room: user:${socket.data.userId}`);
+      
+      // Send existing agent status if available
+      if (isDatabaseConnected()) {
+        const agents = await DesktopAgent.find({ userId: socket.data.userId });
+        for (const agent of agents) {
+          socket.emit('agent_status', {
+            id: agent.agentId,
+            userId: agent.userId.toString(),
+            computerName: agent.computerName,
+            status: agent.status,
+            lastSeen: agent.lastSeen.toISOString(),
+            capabilities: agent.capabilities,
+            systemInfo: agent.systemInfo,
+          });
+        }
+      }
+    }
 
     // Set up handlers for both types
     setupDesktopAgentHandlers(io, socket);
