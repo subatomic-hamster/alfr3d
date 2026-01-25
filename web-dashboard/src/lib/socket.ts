@@ -42,6 +42,9 @@ class SocketClient {
         reconnectionDelay: 1000,
         timeout: 10000,
         auth: token ? { token } : undefined,
+        extraHeaders: {
+          'ngrok-skip-browser-warning': 'true',
+        },
       });
 
       this.socket.on('connect', () => {

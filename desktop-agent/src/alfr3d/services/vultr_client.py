@@ -167,6 +167,7 @@ class VultrClient:
                     transports=["websocket", "polling"],
                     auth={"type": "desktop"},
                     wait_timeout=10,
+                    headers={"ngrok-skip-browser-warning": "true"},
                 )
                 return  # Success
             except Exception as e:

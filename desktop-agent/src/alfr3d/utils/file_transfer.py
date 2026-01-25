@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 def _get_logger() -> "Logger":
     """Get logger instance (lazy import)."""
     from loguru import logger
+
     return logger
 
 
@@ -146,7 +147,9 @@ async def upload_file(
     base_url = upload_url or f"{settings.vultr_server_url}/upload"
 
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(
+            headers={"ngrok-skip-browser-warning": "true"}
+        ) as session:
             # Prepare multipart form data
             data = aiohttp.FormData()
             data.add_field(
@@ -221,7 +224,9 @@ async def download_file(
     start_time = time.time()
 
     try:
-        async with aiohttp.ClientSession() as session:
+        async with aiohttp.ClientSession(
+            headers={"ngrok-skip-browser-warning": "true"}
+        ) as session:
             async with session.get(url) as response:
                 if response.status != 200:
                     return TransferResult(
