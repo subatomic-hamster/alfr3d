@@ -53,12 +53,29 @@ function formatUser(user: any): UserType {
  * Get or create the current authenticated user
  * This is the primary endpoint for user authentication
  */
-router.get('/me', jwtCheck, requireDatabase, async (req: Request, res: Response) => {
+router.get('/me', jwtCheck, async (req: Request, res: Response) => {
   try {
     const authUser = getUserFromRequest(req);
 
     if (!authUser) {
       res.status(401).json({ success: false, error: 'Not authenticated' });
+      return;
+    }
+
+    // If database is unavailable, return a stub user from Auth0 profile
+    if (!isDatabaseConnected()) {
+      logger.warn('Database unavailable - returning stub user from Auth0', { auth0Id: authUser.auth0Id });
+      const stubUser: UserType = {
+        id: authUser.auth0Id, // Use auth0Id as id when DB unavailable
+        auth0Id: authUser.auth0Id,
+        email: authUser.email || `${authUser.auth0Id}@placeholder.com`,
+        name: authUser.name || 'User',
+        picture: authUser.picture,
+        preferences: { theme: 'dark', notifications: true },
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      res.json({ success: true, data: stubUser });
       return;
     }
 

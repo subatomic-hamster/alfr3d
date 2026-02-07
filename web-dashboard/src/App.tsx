@@ -74,6 +74,10 @@ function AppContent() {
           <div className="text-center">
             <p className="text-muted-foreground text-[13px]" style={{ fontFamily: "'DM Sans', sans-serif" }}>Initializing...</p>
           </div>
+      <div className="flex items-center justify-center min-h-screen bg-zinc-950">
+        <div className="flex flex-col items-center gap-4">
+          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
+          <p className="text-zinc-400">Loading...</p>
         </div>
       </div>
     );
@@ -87,6 +91,7 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
                 <FaceRecognition />
               </div>
             </ProtectedRoute>
@@ -101,6 +106,7 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
                 <FileSearch />
               </div>
             </ProtectedRoute>
@@ -111,6 +117,7 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
                 <ConversationHistory />
               </div>
             </ProtectedRoute>
@@ -121,6 +128,7 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <div className="min-h-[calc(100vh-3.5rem)] md:min-h-screen pb-20 md:pb-0">
+              <div className="min-h-[calc(100vh-4rem)] md:min-h-screen pb-20 md:pb-0">
                 <SystemDashboard />
               </div>
             </ProtectedRoute>
@@ -131,6 +139,7 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
                 <Chat />
               </div>
             </ProtectedRoute>
@@ -141,6 +150,7 @@ function AppContent() {
           element={
             <ProtectedRoute>
               <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
                 <Contacts />
               </div>
             </ProtectedRoute>

@@ -22,6 +22,8 @@ interface Config {
 
   // OpenRouter AI
   openRouterApiKey: string;
+  // Gemini AI
+  geminiApiKey: string;
 
   // ElevenLabs
   elevenLabsApiKey: string;
@@ -65,6 +67,8 @@ export const config: Config = {
 
   // OpenRouter AI
   openRouterApiKey: getEnvVarOptional('OPENROUTER_API_KEY', ''),
+  // Gemini AI
+  geminiApiKey: getEnvVarOptional('GEMINI_API_KEY', ''),
 
   // ElevenLabs
   elevenLabsApiKey: getEnvVarOptional('ELEVENLABS_API_KEY', ''),
@@ -88,6 +92,8 @@ export function validateConfig(): void {
   }
   if (!config.openRouterApiKey) {
     warnings.push('OPENROUTER_API_KEY not set - AI features will be disabled');
+  if (!config.geminiApiKey) {
+    warnings.push('GEMINI_API_KEY not set - AI features will be disabled');
   }
   if (!config.elevenLabsApiKey) {
     warnings.push('ELEVENLABS_API_KEY not set - TTS features will be disabled');

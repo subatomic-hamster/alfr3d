@@ -1,5 +1,6 @@
 /**
  * API client for REST calls to the Friday server
+ * API client for REST calls to the alfr3d server
  * Handles authentication and request/response formatting
  */
 
@@ -108,6 +109,7 @@ class ApiClient {
 
     const headers: HeadersInit = {
       'Content-Type': 'application/json',
+      'ngrok-skip-browser-warning': 'true',
     };
 
     if (authToken) {

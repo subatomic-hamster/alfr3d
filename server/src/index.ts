@@ -127,6 +127,8 @@ async function main() {
                 logger.warn(
                     "Database unavailable - allowing authenticated socket without user lookup",
                 );
+                // Use auth0Id as userId fallback when database is unavailable
+                socket.data.userId = payload.sub as string;
                 socket.data.auth0Id = payload.sub as string;
                 socket.data.type = "web";
                 return next();
@@ -254,6 +256,7 @@ async function main() {
 ╔═══════════════════════════════════════════════════════╗
 ║                                                       ║
 ║   🤖 Friday server started                            ║
+║   🤖 alfr3d server started                            ║
 ║                                                       ║
 ║   HTTP:      http://localhost:${config.port.toString().padEnd(24)}║
 ║   WebSocket: ws://localhost:${config.port.toString().padEnd(26)}║

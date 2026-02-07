@@ -201,6 +201,7 @@ export function FileSearch() {
 
   const getFileIcon = (file: FileInfo) => {
     if (file.isDirectory) return <Folder className="w-5 h-5 text-warning" />;
+    if (file.isDirectory) return <Folder className="w-5 h-5 text-yellow-500" />;
     return <File className="w-5 h-5 text-muted-foreground" />;
   };
 
@@ -219,6 +220,7 @@ export function FileSearch() {
       if (action.status === 'pending') {
         return (
           <button className="p-2 hover:bg-secondary rounded-xl" disabled>
+          <button className="p-2 hover:bg-secondary rounded-lg" disabled>
             <Loader2 className="w-4 h-4 animate-spin" />
           </button>
         );
@@ -230,6 +232,7 @@ export function FileSearch() {
               href={action.url}
               download={file.name}
               className="p-2 hover:bg-success/20 rounded-xl text-success"
+              className="p-2 hover:bg-secondary rounded-lg text-green-500"
               title="Download ready - click to download"
             >
               <Check className="w-4 h-4" />
@@ -240,6 +243,7 @@ export function FileSearch() {
             <button
               onClick={() => copyShareLink(action.url!)}
               className="p-2 hover:bg-success/20 rounded-xl text-success"
+              className="p-2 hover:bg-secondary rounded-lg text-green-500"
               title="Click to copy share link"
             >
               <Check className="w-4 h-4" />
@@ -252,6 +256,7 @@ export function FileSearch() {
           <button
             onClick={() => type === 'download' ? handleDownload(file) : handleShare(file)}
             className="p-2 hover:bg-danger/20 rounded-xl text-danger"
+            className="p-2 hover:bg-secondary rounded-lg text-red-500"
             title={action.message || 'Failed - click to retry'}
           >
             <AlertCircle className="w-4 h-4" />
@@ -264,6 +269,7 @@ export function FileSearch() {
       <button
         onClick={() => type === 'download' ? handleDownload(file) : handleShare(file)}
         className="p-2 hover:bg-secondary rounded-xl transition-colors duration-200"
+        className="p-2 hover:bg-secondary rounded-lg"
         title={type === 'download' ? 'Download' : 'Share'}
       >
         <Icon className="w-4 h-4" />
@@ -279,18 +285,28 @@ export function FileSearch() {
           {/* Search input */}
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
+    <div className="flex flex-col h-full">
+      {/* Search header */}
+      <div className="p-4 border-b border-border bg-card">
+        <form onSubmit={handleSearch} className="space-y-3">
+          {/* Search input */}
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
             <input
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search files on your computer..."
               className="w-full pl-11 pr-12 py-3 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-all duration-200 placeholder:text-muted-foreground/60"
+              className="w-full pl-10 pr-4 py-3 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
             />
             <button
               type="button"
               onClick={() => setShowFilters(!showFilters)}
               className={`absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg transition-colors duration-200 ${
                 hasFilters ? 'text-primary glow-primary-sm' : 'text-muted-foreground hover:text-foreground'
+              className={`absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded ${
+                hasFilters ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               <Filter className="w-5 h-5" />
@@ -304,6 +320,11 @@ export function FileSearch() {
                 value={timeRange || ''}
                 onChange={(e) => setTimeRange(e.target.value as SearchQuery['timeRange'] || undefined)}
                 className="px-3 py-2 bg-background/50 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 transition-all duration-200"
+            <div className="flex flex-wrap gap-3 items-center">
+              <select
+                value={timeRange || ''}
+                onChange={(e) => setTimeRange(e.target.value as SearchQuery['timeRange'] || undefined)}
+                className="px-3 py-2 bg-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 {TIME_RANGES.map((range) => (
                   <option key={range.value} value={range.value}>
@@ -316,6 +337,7 @@ export function FileSearch() {
                 value={fileType}
                 onChange={(e) => setFileType(e.target.value)}
                 className="px-3 py-2 bg-background/50 border border-input rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-ring/50 transition-all duration-200"
+                className="px-3 py-2 bg-background border border-input rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-ring"
               >
                 {FILE_TYPES.map((type) => (
                   <option key={type.value} value={type.value}>
@@ -329,6 +351,7 @@ export function FileSearch() {
                   type="button"
                   onClick={clearFilters}
                   className="flex items-center gap-1.5 px-3 py-2 text-sm text-muted-foreground hover:text-foreground transition-colors duration-200"
+                  className="flex items-center gap-1 px-3 py-2 text-sm text-muted-foreground hover:text-foreground"
                 >
                   <X className="w-4 h-4" />
                   Clear
@@ -347,6 +370,12 @@ export function FileSearch() {
           <button
             onClick={() => setError(null)}
             className="ml-auto p-1 hover:bg-danger/20 rounded-lg transition-colors duration-200"
+        <div className="p-3 bg-destructive/10 border-b border-destructive/20 flex items-center gap-2 text-destructive">
+          <AlertCircle className="w-4 h-4" />
+          <span className="text-sm">{error}</span>
+          <button
+            onClick={() => setError(null)}
+            className="ml-auto p-1 hover:bg-destructive/20 rounded"
           >
             <X className="w-4 h-4" />
           </button>
@@ -360,6 +389,10 @@ export function FileSearch() {
             <div className="text-center">
               <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
               <p className="mt-3 text-muted-foreground">Searching your files...</p>
+          <div className="flex items-center justify-center h-40">
+            <div className="text-center">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto text-primary" />
+              <p className="mt-2 text-muted-foreground">Searching your files...</p>
             </div>
           </div>
         ) : results ? (
@@ -368,6 +401,7 @@ export function FileSearch() {
             <div className="flex items-center justify-between mb-4">
               <p className="text-sm text-muted-foreground">
                 Found <span className="text-foreground font-medium">{results.totalFound}</span> files in {results.searchTimeMs}ms
+                Found {results.totalFound} files in {results.searchTimeMs}ms
               </p>
             </div>
 
@@ -378,6 +412,11 @@ export function FileSearch() {
                   <div
                     key={`${file.path}-${index}`}
                     className="flex items-center gap-3 p-3.5 glass-panel rounded-xl hover:bg-accent/50 transition-all duration-200 group"
+              <div className="space-y-2">
+                {results.files.map((file, index) => (
+                  <div
+                    key={`${file.path}-${index}`}
+                    className="flex items-center gap-3 p-3 bg-card border border-border rounded-lg hover:bg-accent/50 transition-colors group"
                   >
                     {getFileIcon(file)}
                     
@@ -389,12 +428,14 @@ export function FileSearch() {
                     <div className="flex items-center gap-4 text-sm text-muted-foreground">
                       <span className="hidden sm:inline">{formatFileSize(file.sizeBytes)}</span>
                       <span className="hidden md:flex items-center gap-1.5">
+                      <span className="hidden md:flex items-center gap-1">
                         <Clock className="w-4 h-4" />
                         {formatDate(file.modifiedAt)}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-all duration-200">
+                    <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                       {getActionButton(file, 'download')}
                       {getActionButton(file, 'share')}
                     </div>
@@ -406,6 +447,8 @@ export function FileSearch() {
                 <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-secondary flex items-center justify-center">
                   <File className="w-8 h-8 opacity-50" />
                 </div>
+              <div className="text-center py-12 text-muted-foreground">
+                <File className="w-12 h-12 mx-auto mb-4 opacity-50" />
                 <p>No files found matching your search</p>
               </div>
             )}
@@ -416,6 +459,9 @@ export function FileSearch() {
               <Search className="w-8 h-8 opacity-40" />
             </div>
             <p className="font-display text-lg text-foreground/60">Search for files on your computer</p>
+          <div className="text-center py-12 text-muted-foreground">
+            <Search className="w-12 h-12 mx-auto mb-4 opacity-50" />
+            <p>Search for files on your computer</p>
             <p className="text-sm mt-2">Try searching by filename, extension, or content</p>
           </div>
         )}

@@ -3,6 +3,7 @@ import { useAuth } from '@/auth';
 import { hybridContactService, type StorageMode } from '@/lib/hybridContactService';
 import type { Contact } from '@/types';
 import type { DetectedFace } from './useFaceDetection';
+import { socket } from '@/lib/socket';
 
 export interface RecognizedFace extends DetectedFace {
   /** Matched contact, if found */
@@ -22,6 +23,13 @@ export interface UseFaceRecognitionOptions {
   autoRecordSeen?: boolean;
   /** Debounce time in ms for seen recording */
   seenDebounceMs?: number;
+}
+
+interface StickyResult {
+  name: string;
+  confidence: number;
+  box: { x: number; y: number; width: number; height: number };
+  timestamp: number;
 }
 
 export interface UseFaceRecognitionReturn {
@@ -67,13 +75,12 @@ export interface UseFaceRecognitionReturn {
 
 /**
  * Custom hook for face recognition with hybrid storage
- * Uses MongoDB when available, falls back to localStorage when offline
+ * Uses MongoDB for metadata and Socket/Desktop Agent for recognition
  */
 export function useFaceRecognition(
   options: UseFaceRecognitionOptions = {}
 ): UseFaceRecognitionReturn {
   const {
-    matchThreshold = 0.6,
     autoRecordSeen = true,
     seenDebounceMs = 30000, // 30 seconds debounce for seen recording
   } = options;
@@ -87,6 +94,57 @@ export function useFaceRecognition(
 
   // Track last seen times to avoid spamming
   const lastSeenRef = useRef<Map<string, number>>(new Map());
+  
+  // Track pending verification requests to avoid flooding
+  const pendingRequestsRef = useRef<Map<string, { box: { x: number; y: number; width: number; height: number }; timestamp: number }>>(new Map());
+  
+  // Track sticky results (recent matches)
+  const stickyResultsRef = useRef<StickyResult[]>([]);
+
+  // Cleanup old sticky results
+  useEffect(() => {
+    const interval = setInterval(() => {
+      const now = Date.now();
+      stickyResultsRef.current = stickyResultsRef.current.filter(
+        r => now - r.timestamp < 2000 // Keep results for 2 seconds
+      );
+    }, 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Listen for verification results (with clientRequestId support)
+  useEffect(() => {
+    const handleFaceVerified = (data: { 
+      requestId: string; 
+      clientRequestId?: string;
+      success: boolean; 
+      match?: { name: string; confidence: number }; 
+      error?: string 
+    }) => {
+      // Use clientRequestId if available, otherwise fallback to requestId
+      const id = data.clientRequestId || data.requestId;
+      
+      if (pendingRequestsRef.current.has(id)) {
+        const request = pendingRequestsRef.current.get(id)!;
+        pendingRequestsRef.current.delete(id);
+
+        if (data.success && data.match) {
+          // Add to sticky results
+          stickyResultsRef.current.push({
+            name: data.match.name,
+            confidence: data.match.confidence,
+            box: request.box,
+            timestamp: Date.now(),
+          });
+        }
+      }
+    };
+
+    socket.on('face_verified', handleFaceVerified);
+    return () => {
+      socket.off('face_verified', handleFaceVerified);
+    };
+  }, []);
 
   /**
    * Initialize service with auth token
@@ -149,87 +207,73 @@ export function useFaceRecognition(
    */
   const recognizeFaces = useCallback(
     async (faces: DetectedFace[]): Promise<RecognizedFace[]> => {
-      const recognized: RecognizedFace[] = await Promise.all(
-        faces.map(async (face) => {
-          if (!face.descriptor) {
-            return { ...face };
-          }
+      const now = Date.now();
+      const results: RecognizedFace[] = [];
 
-          // Find matching contact
-          const match = await hybridContactService.findMatch(face.descriptor, matchThreshold);
+      for (const face of faces) {
+        // 1. Check sticky results (IoU or center distance)
+        const center = { x: face.box.x + face.box.width / 2, y: face.box.y + face.box.height / 2 };
+        
+        const match = stickyResultsRef.current.find(result => {
+          const rCenter = { x: result.box.x + result.box.width / 2, y: result.box.y + result.box.height / 2 };
+          const dist = Math.sqrt(Math.pow(center.x - rCenter.x, 2) + Math.pow(center.y - rCenter.y, 2));
+          // Simple heuristic: if center is within 50px, assume it's the same face
+          return dist < 50; 
+        });
 
-          if (match) {
-            const confidence = Math.max(0, Math.min(1, 1 - match.distance / matchThreshold));
+        if (match) {
+          // Found a recent match
+          const contact = contacts.find(c => c.name === match.name);
+          results.push({
+            ...face,
+            contact: contact || { id: 'temp', userId: '', name: match.name, faceDescriptors: [], seenCount: 1, createdAt: '', updatedAt: '' } as Contact,
+            matchConfidence: match.confidence,
+          });
 
-            // Record seen event if enabled (with debouncing)
-            if (autoRecordSeen && confidence > 0.5) {
-              const contactId = match.contact.id;
-              const lastSeen = lastSeenRef.current.get(contactId) || 0;
-              const now = Date.now();
-
-              if (now - lastSeen > seenDebounceMs) {
-                lastSeenRef.current.set(contactId, now);
-                // Fire and forget - don't await
-                hybridContactService.recordSeen(contactId).catch(console.error);
-              }
+          // Record seen event if it's a real contact
+          if (contact && autoRecordSeen) {
+            const lastSeen = lastSeenRef.current.get(contact.id) || 0;
+            if (now - lastSeen > seenDebounceMs) {
+              lastSeenRef.current.set(contact.id, now);
+              hybridContactService.recordSeen(contact.id).catch(console.error);
             }
-
-            return {
-              ...face,
-              contact: match.contact,
-              matchConfidence: confidence,
-              matchDistance: match.distance,
-            };
           }
-
-          return { ...face };
-        })
-      );
-
-      // Deduplicate: if multiple faces match the same contact, keep only the best match
-      const contactToFaces = new Map<string, RecognizedFace[]>();
-      const unrecognizedFaces: RecognizedFace[] = [];
-
-      for (const face of recognized) {
-        if (face.contact) {
-          const contactId = face.contact.id;
-          if (!contactToFaces.has(contactId)) {
-            contactToFaces.set(contactId, []);
-          }
-          contactToFaces.get(contactId)!.push(face);
         } else {
-          unrecognizedFaces.push(face);
+          // No match, maybe verify?
+          // We limit verification frequency (throttle)
+          // We can check if there's already a pending request for this approximate location?
+          const isPending = Array.from(pendingRequestsRef.current.values()).some(req => {
+            const rCenter = { x: req.box.x + req.box.width / 2, y: req.box.y + req.box.height / 2 };
+            const dist = Math.sqrt(Math.pow(center.x - rCenter.x, 2) + Math.pow(center.y - rCenter.y, 2));
+            return dist < 50; 
+          });
+
+          if (!isPending && face.dataUrl) {
+            // Generate a client request ID for tracking
+            const clientRequestId = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+            
+            pendingRequestsRef.current.set(clientRequestId, {
+              box: face.box,
+              timestamp: now
+            });
+
+            // Send verification request with clientRequestId for correlation
+            socket.emit('verify_face', { 
+              image: face.dataUrl,
+              clientRequestId
+            });
+          }
+
+          results.push({ ...face, isMatching: isPending });
         }
       }
 
-      // For each contact, keep only the face with the highest confidence
-      const deduplicatedFaces: RecognizedFace[] = [];
-      for (const [, faces] of contactToFaces) {
-        if (faces.length === 1) {
-          deduplicatedFaces.push(faces[0]);
-        } else {
-          // Sort by confidence (descending) and keep the best match
-          faces.sort((a, b) => (b.matchConfidence || 0) - (a.matchConfidence || 0));
-          const bestMatch = faces[0];
-          deduplicatedFaces.push(bestMatch);
-          
-          // Convert other matches to unrecognized faces (remove contact info)
-          for (let i = 1; i < faces.length; i++) {
-            const demotedFace = { ...faces[i] };
-            delete demotedFace.contact;
-            delete demotedFace.matchConfidence;
-            delete demotedFace.matchDistance;
-            unrecognizedFaces.push(demotedFace);
-          }
-        }
-      }
-
-      const finalResult = [...deduplicatedFaces, ...unrecognizedFaces];
-      setRecognizedFaces(finalResult);
-      return finalResult;
+      setRecognizedFaces(results);
+      return results;
     },
-    [matchThreshold, autoRecordSeen, seenDebounceMs]
+    [contacts, autoRecordSeen, seenDebounceMs]
   );
+
 
   /**
    * Add a new contact from a detected face
@@ -240,8 +284,8 @@ export function useFaceRecognition(
       name: string,
       metadata?: { relationship?: string; notes?: string }
     ): Promise<Contact | null> => {
-      if (!face.descriptor) {
-        setError('Face descriptor not available');
+      if (!face.dataUrl) {
+        setError('Face image not available');
         return null;
       }
 
@@ -249,14 +293,21 @@ export function useFaceRecognition(
       setError(null);
 
       try {
+        // 1. Create in MongoDB (for metadata)
         const contact = await hybridContactService.createContact({
           name,
           relationship: metadata?.relationship,
           notes: metadata?.notes,
           faceDescriptor: {
-            descriptor: Array.from(face.descriptor),
+            descriptor: face.descriptor ? Array.from(face.descriptor) : [], // Optional now
             confidence: face.confidence,
           },
+        });
+
+        // 2. Register in Python (for recognition)
+        socket.emit('register_face', {
+            image: face.dataUrl,
+            name: name
         });
 
         if (contact) {
@@ -280,8 +331,8 @@ export function useFaceRecognition(
    */
   const addFaceToContact = useCallback(
     async (face: DetectedFace, contactId: string): Promise<Contact | null> => {
-      if (!face.descriptor) {
-        setError('Face descriptor not available');
+       if (!face.dataUrl) {
+        setError('Face image not available');
         return null;
       }
 
@@ -289,17 +340,28 @@ export function useFaceRecognition(
       setError(null);
 
       try {
-        const contact = await hybridContactService.addFaceToContact(contactId, {
-          descriptor: Array.from(face.descriptor),
+        const contact = contacts.find(c => c.id === contactId);
+        if (!contact) throw new Error("Contact not found");
+
+        // 1. Update MongoDB
+        const updatedContact = await hybridContactService.addFaceToContact(contactId, {
+          descriptor: face.descriptor ? Array.from(face.descriptor) : [],
           confidence: face.confidence,
         });
 
-        if (contact) {
-          // Refresh contacts list
+        // 2. Register in Python (re-registering improves the embedding if we support multiple? 
+        // InsightFace's simple impl might just overwrite or we need to handle it. 
+        // For now, let's just register again with the same name.
+        socket.emit('register_face', {
+            image: face.dataUrl,
+            name: contact.name
+        });
+
+        if (updatedContact) {
           await loadContacts();
         }
 
-        return contact;
+        return updatedContact;
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to add face to contact');
         return null;
@@ -307,7 +369,7 @@ export function useFaceRecognition(
         setIsLoading(false);
       }
     },
-    [loadContacts]
+    [loadContacts, contacts]
   );
 
   /**

@@ -17,6 +17,7 @@ const DUMMY_USERS = [
   {
     auth0Id: 'auth0|dev-user-1',
     email: 'demo@friday.dev',
+    email: 'demo@alfr3d.dev',
     name: 'Demo User',
     picture: 'https://api.dicebear.com/7.x/avataaars/svg?seed=demo',
     phoneNumber: '+15551234567',
@@ -29,6 +30,7 @@ const DUMMY_USERS = [
   {
     auth0Id: 'auth0|dev-user-2',
     email: 'test@friday.dev',
+    email: 'test@alfr3d.dev',
     name: 'Test User',
     picture: 'https://api.dicebear.com/7.x/avataaars/svg?seed=test',
     phoneNumber: '+15559876543',

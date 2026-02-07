@@ -1,4 +1,5 @@
 // Types for Friday server
+// Types for alfr3d server
 // Mirrors web-dashboard types with server-specific additions
 
 // ============ User & Auth ============
@@ -172,6 +173,8 @@ export interface ClientToServerEvents {
   end_call: (data: { callSid: string }) => void;
   voice_command: (data: VoiceCommand) => void;
   send_message: (data: { conversationId: string; content: string }) => void;
+  verify_face: (data: { image: string; clientRequestId?: string }) => void;
+  register_face: (data: { image: string; name: string; clientRequestId?: string }) => void;
 
   // From desktop agents
   register_agent: (data: { agentId: string; userId: string; computerName: string; capabilities: string[] }) => void;
@@ -181,6 +184,8 @@ export interface ClientToServerEvents {
   system_info: (data: { requestId?: string; success: boolean; data?: SystemInfo; error?: string }) => void;
   screenshot_result: (data: { requestId?: string; success: boolean; data?: unknown; filePath?: string; error?: string }) => void;
   clipboard_content: (data: { requestId?: string; success: boolean; text?: string; error?: string }) => void;
+  face_verified: (data: { requestId: string; clientRequestId?: string; success: boolean; match?: { name: string; confidence: number }; all_matches?: Array<{ name: string; confidence: number; bbox: number[] }>; error?: string }) => void;
+  face_registered: (data: { requestId: string; clientRequestId?: string; success: boolean; name?: string; error?: string }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -192,6 +197,8 @@ export interface ServerToClientEvents {
   ai_response: (data: { text: string; audioUrl?: string; audioData?: string }) => void;
   conversation_update: (data: Conversation) => void;
   error: (data: { message: string; code?: string }) => void;
+  face_verified: (data: { clientRequestId?: string; success: boolean; match?: { name: string; confidence: number }; all_matches?: Array<{ name: string; confidence: number; bbox: number[] }>; error?: string }) => void;
+  face_registered: (data: { clientRequestId?: string; success: boolean; name?: string; error?: string }) => void;
 
   // To desktop agents
   search_request: (data: SearchQuery & { requestId: string }) => void;
@@ -199,6 +206,8 @@ export interface ServerToClientEvents {
   take_screenshot: (data: { requestId: string; save?: boolean; format?: string }) => void;
   get_clipboard: (data: { requestId: string }) => void;
   get_system_info: (data: { requestId: string }) => void;
+  verify_face: (data: { requestId: string; clientRequestId?: string; image: string }) => void;
+  register_face: (data: { requestId: string; clientRequestId?: string; image: string; name: string }) => void;
 }
 
 export interface InterServerEvents {

@@ -61,6 +61,10 @@ function ProgressRing({ progress, size = 80, strokeWidth = 8, className = '' }: 
     <svg width={size} height={size} className={className}>
       <circle
         className="text-secondary stroke-current"
+  return (
+    <svg width={size} height={size} className={className}>
+      <circle
+        className="text-muted stroke-current"
         strokeWidth={strokeWidth}
         fill="transparent"
         r={radius}
@@ -69,6 +73,7 @@ function ProgressRing({ progress, size = 80, strokeWidth = 8, className = '' }: 
       />
       <circle
         className={`${getColor()} stroke-current transition-all duration-500`}
+        className="text-primary stroke-current transition-all duration-300"
         strokeWidth={strokeWidth}
         strokeLinecap="round"
         fill="transparent"
@@ -130,6 +135,10 @@ export function SystemDashboard() {
       case 'busy': return 'bg-warning';
       case 'offline': return 'bg-danger';
       default: return 'bg-muted-foreground';
+      case 'online': return 'bg-green-500';
+      case 'busy': return 'bg-yellow-500';
+      case 'offline': return 'bg-red-500';
+      default: return 'bg-gray-500';
     }
   };
 
@@ -148,6 +157,16 @@ export function SystemDashboard() {
           </p>
           <div className="mt-5 flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <div className="w-2 h-2 rounded-full bg-warning animate-pulse" />
+      <div className="p-6 flex items-center justify-center h-full">
+        <div className="text-center">
+          <AlertCircle className="w-12 h-12 mx-auto mb-4 text-muted-foreground opacity-50" />
+          <h2 className="text-lg font-semibold mb-2">No Desktop Agent Connected</h2>
+          <p className="text-muted-foreground max-w-md">
+            Start the alfr3d desktop agent on your computer to see system information here.
+            The agent will automatically connect and send status updates.
+          </p>
+          <div className="mt-4 flex items-center justify-center gap-2 text-sm text-muted-foreground">
+            <div className="w-2 h-2 rounded-full bg-yellow-500 animate-pulse" />
             <span>Waiting for agent...</span>
           </div>
         </div>
@@ -166,11 +185,22 @@ export function SystemDashboard() {
           <div>
             <h1 className="text-2xl font-display">{agent.computerName}</h1>
             <div className="flex items-center gap-2 text-muted-foreground mt-0.5">
+    <div className="p-6 space-y-6">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-4">
+          <div className="p-3 bg-primary/10 rounded-xl">
+            <Monitor className="w-8 h-8 text-primary" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-bold">{agent.computerName}</h1>
+            <div className="flex items-center gap-2 text-muted-foreground">
               <div className={`w-2 h-2 rounded-full ${getStatusColor(agent.status)}`} />
               <span className="capitalize">{agent.status}</span>
               {systemInfo.platform !== 'Unknown' && (
                 <>
                   <span className="text-border">|</span>
+                  <span>-</span>
                   <span>{systemInfo.platform} {systemInfo.platformVersion}</span>
                 </>
               )}
@@ -180,6 +210,7 @@ export function SystemDashboard() {
         <button
           onClick={handleRefresh}
           className="p-2.5 hover:bg-secondary rounded-xl transition-colors duration-200"
+          className="p-2 hover:bg-secondary rounded-lg transition-colors"
           disabled={isRefreshing}
           title="Refresh"
         >
@@ -197,6 +228,15 @@ export function SystemDashboard() {
               <span className="font-medium">CPU</span>
             </div>
             <span className="text-2xl font-display text-glow">{systemInfo.cpuUsagePercent}%</span>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* CPU */}
+        <div className="p-6 bg-card border border-border rounded-xl">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <Cpu className="w-5 h-5 text-muted-foreground" />
+              <span className="font-medium">CPU</span>
+            </div>
+            <span className="text-2xl font-bold">{systemInfo.cpuUsagePercent}%</span>
           </div>
           <div className="flex items-center justify-center">
             <ProgressRing progress={systemInfo.cpuUsagePercent} />
@@ -214,6 +254,13 @@ export function SystemDashboard() {
               <span className="font-medium">Memory</span>
             </div>
             <span className="text-2xl font-display text-glow">{systemInfo.memoryPercent}%</span>
+        <div className="p-6 bg-card border border-border rounded-xl">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <MemoryStick className="w-5 h-5 text-muted-foreground" />
+              <span className="font-medium">Memory</span>
+            </div>
+            <span className="text-2xl font-bold">{systemInfo.memoryPercent}%</span>
           </div>
           <div className="flex items-center justify-center">
             <ProgressRing progress={systemInfo.memoryPercent} />
@@ -228,11 +275,16 @@ export function SystemDashboard() {
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
               <Clock className="w-5 h-5 text-primary" />
+        <div className="p-6 bg-card border border-border rounded-xl">
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-3">
+              <Clock className="w-5 h-5 text-muted-foreground" />
               <span className="font-medium">Uptime</span>
             </div>
           </div>
           <div className="flex items-center justify-center h-20">
             <span className="text-2xl font-display text-center text-glow">{systemInfo.uptime}</span>
+            <span className="text-2xl font-bold text-center">{systemInfo.uptime}</span>
           </div>
           <p className="text-center text-sm text-muted-foreground mt-3">
             Last updated: {new Date(systemInfo.timestamp).toLocaleTimeString()}
@@ -248,6 +300,12 @@ export function SystemDashboard() {
             <span className="font-medium">Storage</span>
           </div>
           <div className="space-y-5">
+        <div className="p-6 bg-card border border-border rounded-xl">
+          <div className="flex items-center gap-3 mb-6">
+            <HardDrive className="w-5 h-5 text-muted-foreground" />
+            <span className="font-medium">Storage</span>
+          </div>
+          <div className="space-y-4">
             {systemInfo.diskInfo.map((disk) => (
               <div key={disk.mountpoint}>
                 <div className="flex items-center justify-between mb-2">
@@ -263,6 +321,10 @@ export function SystemDashboard() {
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${
                       disk.percent > 90 ? 'bg-danger' : disk.percent > 70 ? 'bg-warning' : 'bg-primary'
+                <div className="h-3 bg-secondary rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      disk.percent > 90 ? 'bg-red-500' : disk.percent > 70 ? 'bg-yellow-500' : 'bg-primary'
                     }`}
                     style={{ width: `${disk.percent}%` }}
                   />
@@ -276,12 +338,14 @@ export function SystemDashboard() {
       {/* Capabilities */}
       {agent.capabilities.length > 0 && (
         <div className="p-6 glass-panel glass-panel-highlight rounded-2xl animate-fade-up">
+        <div className="p-6 bg-card border border-border rounded-xl">
           <h3 className="font-medium mb-4">Enabled Capabilities</h3>
           <div className="flex flex-wrap gap-2">
             {agent.capabilities.map((cap) => (
               <span
                 key={cap}
                 className="px-3.5 py-1.5 bg-primary/10 text-primary rounded-full text-sm capitalize border border-primary/20"
+                className="px-3 py-1 bg-primary/10 text-primary rounded-full text-sm capitalize"
               >
                 {cap.replace('_', ' ')}
               </span>
@@ -297,6 +361,12 @@ export function SystemDashboard() {
             <Wifi className="w-5 h-5 text-success" />
           ) : (
             <WifiOff className="w-5 h-5 text-danger" />
+      <div className="p-4 bg-secondary/50 rounded-xl flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          {agent.status === 'online' ? (
+            <Wifi className="w-5 h-5 text-green-500" />
+          ) : (
+            <WifiOff className="w-5 h-5 text-red-500" />
           )}
           <span className="text-sm">
             {agent.status === 'online'

@@ -16,6 +16,7 @@ def _get_logger() -> "Logger":
 
 
 from ..services.vultr_client import get_client
+from ..services.face_recognition import FaceRecognitionService
 from ..utils import (
     SearchQuery,
     capture_screenshot,
@@ -27,10 +28,94 @@ from ..utils import (
     upload_file,
 )
 
+# Initialize face recognition service (lazy loaded)
+face_service = None
+
+
+def get_face_service():
+    global face_service
+    if face_service is None:
+        face_service = FaceRecognitionService()
+    return face_service
+
 
 def register_handlers() -> None:
     """Register all event handlers with the Vultr client."""
     client = get_client()
+
+    @client.on("verify_face")
+    async def handle_verify_face(data: dict[str, Any]) -> None:
+        """Handle face verification request."""
+        request_id = data.get("requestId", "")
+        client_request_id = data.get("clientRequestId", "")
+        image_data = data.get("image", "")
+
+        _get_logger().info(f"verify_face received: requestId={request_id}, clientRequestId={client_request_id}, image_len={len(image_data) if image_data else 0}")
+
+        try:
+            service = get_face_service()
+            _get_logger().info(f"Face service has {len(service.known_faces)} known identities")
+            results = service.recognize(image_data)
+            _get_logger().info(f"Recognition results: {results}")
+
+            # Find the best match
+            match = None
+            if results:
+                # Sort by confidence
+                results.sort(key=lambda x: x["confidence"], reverse=True)
+                match = results[0]
+
+            await client.emit(
+                "face_verified",
+                {
+                    "requestId": request_id,
+                    "clientRequestId": client_request_id,
+                    "success": True,
+                    "match": match,  # {name, confidence, bbox}
+                    "all_matches": results,
+                },
+            )
+        except Exception as e:
+            _get_logger().error(f"Error verifying face: {e}")
+            await client.emit(
+                "face_verified",
+                {
+                    "requestId": request_id,
+                    "clientRequestId": client_request_id,
+                    "success": False,
+                    "error": str(e),
+                },
+            )
+
+    @client.on("register_face")
+    async def handle_register_face(data: dict[str, Any]) -> None:
+        """Handle face registration request."""
+        request_id = data.get("requestId", "")
+        image_data = data.get("image", "")
+        name = data.get("name", "")
+
+        try:
+            service = get_face_service()
+            success = service.register_face(name, image_data)
+
+            await client.emit(
+                "face_registered",
+                {
+                    "requestId": request_id,
+                    "success": success,
+                    "name": name,
+                },
+            )
+        except Exception as e:
+            _get_logger().error(f"Error registering face: {e}")
+            await client.emit(
+                "face_registered",
+                {
+                    "requestId": request_id,
+                    "success": False,
+                    "error": str(e),
+                },
+            )
 
     @client.on("search_request")
     async def handle_search_request(data: dict[str, Any]) -> None:

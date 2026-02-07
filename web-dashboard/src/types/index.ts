@@ -1,4 +1,5 @@
 // Types for Friday web dashboard
+// Types for alfr3d web dashboard
 
 // ============ User & Auth ============
 export interface User {
@@ -189,6 +190,8 @@ export interface SocketEvents {
   end_call: { callSid: string };
   voice_command: VoiceCommand;
   send_message: { conversationId: string; content: string };
+  verify_face: { image: string; clientRequestId?: string };
+  register_face: { image: string; name: string; clientRequestId?: string };
   
   // Server -> Client
   search_results: SearchResult;
@@ -197,6 +200,8 @@ export interface SocketEvents {
   transcript: { text: string; isFinal: boolean };
   ai_response: { text: string; audioUrl?: string; audioData?: string };
   error: { message: string; code?: string };
+  face_verified: { requestId: string; clientRequestId?: string; success: boolean; match?: { name: string; confidence: number }; all_matches?: Array<{ name: string; confidence: number; bbox: number[] }>; error?: string };
+  face_registered: { requestId: string; clientRequestId?: string; success: boolean; name?: string; error?: string };
 }
 
 // ============ API Responses ============

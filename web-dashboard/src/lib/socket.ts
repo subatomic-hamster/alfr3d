@@ -1,5 +1,6 @@
 /**
  * Socket.IO client for real-time communication with Friday server
+ * Socket.IO client for real-time communication with alfr3d server
  */
 
 import { io, Socket } from 'socket.io-client';
@@ -42,6 +43,9 @@ class SocketClient {
         reconnectionDelay: 1000,
         timeout: 10000,
         auth: token ? { token } : undefined,
+        extraHeaders: {
+          'ngrok-skip-browser-warning': 'true',
+        },
       });
 
       this.socket.on('connect', () => {
@@ -187,6 +191,19 @@ class SocketClient {
   }
 
   /**
+   * Unsubscribe from a socket event
+   */
+  off<K extends keyof SocketEvents>(
+    event: K,
+    callback: EventCallback<K>
+  ): void {
+    const handlers = this.eventHandlers.get(event);
+    if (handlers) {
+      handlers.delete(callback as EventCallback<keyof SocketEvents>);
+    }
+  }
+
+  /**
    * Set up forwarding of socket events to registered handlers
    */
   private setupEventForwarding(): void {
@@ -200,6 +217,8 @@ class SocketClient {
       'transcript',
       'ai_response',
       'error',
+      'face_verified',
+      'face_registered',
     ];
 
     events.forEach((event) => {
@@ -260,7 +279,23 @@ class SocketClient {
   registerUser(userId: string): void {
     this.emit('register_user', { userId });
   }
+
+  /**
+   * Verify face with desktop agent
+   */
+  verifyFace(clientRequestId: string, image: string): void {
+    this.emit('verify_face', { clientRequestId, image });
+  }
+
+  /**
+   * Register face with desktop agent
+   */
+  registerFace(clientRequestId: string, name: string, image: string): void {
+    this.emit('register_face', { clientRequestId, name, image });
+  }
 }
 
 // Export singleton instance
 export const socketClient = new SocketClient();
+export const socket = socketClient; // Alias for backward compatibility
+

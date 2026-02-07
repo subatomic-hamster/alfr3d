@@ -1,5 +1,6 @@
 /**
  * Custom hook for voice calling with Friday
+ * Custom hook for voice calling with Alfr3d
  * 
  * Integrates ElevenLabs transcription with AI chat to create a voice call experience.
  * When a user speaks, the transcript is sent to Gemini, and the AI response is played back.

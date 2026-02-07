@@ -333,6 +333,50 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
     logger.info(`File search request from ${userId}: ${data.query}`);
   });
 
+  // Face verification request
+  socket.on('verify_face', (data: { image: string; clientRequestId?: string }) => {
+    const userId = socket.data.userId;
+    logger.info('verify_face received from web client', { userId, clientRequestId: data.clientRequestId, imageLen: data.image?.length });
+
+    if (!userId) {
+      socket.emit('error', { message: 'User not registered' });
+      return;
+    }
+
+    // Route to desktop agent
+    const requestId = routeToAgent(io, userId, 'verify_face', data, socket.id);
+    logger.info('verify_face routed to agent', { requestId, userId });
+
+    if (!requestId) {
+      // If no agent, we can't verify (unless we had a fallback, but we don't for now)
+      logger.warn('No desktop agent available for face verification');
+      socket.emit('face_verified', { 
+        success: false, 
+        error: 'No desktop agent available for verification' 
+      });
+    }
+  });
+
+  // Face registration request
+  socket.on('register_face', (data: { image: string; name: string; clientRequestId?: string }) => {
+    const userId = socket.data.userId;
+
+    if (!userId) {
+      socket.emit('error', { message: 'User not registered' });
+      return;
+    }
+
+    // Route to desktop agent
+    const requestId = routeToAgent(io, userId, 'register_face', data, socket.id);
+
+    if (!requestId) {
+      socket.emit('face_registered', { 
+        success: false, 
+        error: 'No desktop agent available for registration' 
+      });
+    }
+  });
+
   // Send message (chat)
   socket.on('send_message', async (data) => {
     const userId = socket.data.userId;
@@ -425,6 +469,7 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
         if (!agentAvailable) {
           // No desktop agent - inform user
           aiResponse = `I'd like to help you with that, but I need your desktop agent to be connected to access your computer. Please make sure the Friday desktop agent is running.
+          aiResponse = `I'd like to help you with that, but I need your desktop agent to be connected to access your computer. Please make sure the alfr3d desktop agent is running.
 
 The tools I wanted to use: ${chatResult.toolCalls.map(t => t.name).join(', ')}`;
         } else {

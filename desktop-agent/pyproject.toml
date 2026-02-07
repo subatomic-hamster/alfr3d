@@ -20,6 +20,10 @@ dependencies = [
     "psutil>=5.9.0",
     "aiofiles>=23.2.1",
     "python-dotenv>=1.0.0",
+    "insightface",
+    "onnxruntime",
+    "opencv-python-headless",
+    "numpy",
 ]
 
 [project.optional-dependencies]

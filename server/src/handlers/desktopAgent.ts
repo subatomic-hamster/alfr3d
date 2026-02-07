@@ -24,6 +24,7 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
   // Desktop agent registration
   socket.on('register_agent', async (data) => {
     const { agentId, userId, computerName, capabilities } = data;
+    logger.info('Desktop agent registering', { agentId, userId, computerName });
 
     try {
       // Update socket data
@@ -33,6 +34,7 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
       // Join agent-specific room
       socket.join(`agent:${agentId}`);
       socket.join(`user:${userId}`);
+      logger.info('Desktop agent joined rooms', { agentRoom: `agent:${agentId}`, userRoom: `user:${userId}` });
 
       // Store active agent
       activeAgents.set(agentId, socket.id);
@@ -149,6 +151,36 @@ export function setupDesktopAgentHandlers(io: TypedServer, socket: TypedSocket):
     }
   });
 
+  // Face verification result
+  socket.on('face_verified', (data) => {
+    logger.info('face_verified received from desktop agent', { data });
+    const { requestId, ...result } = data;
+    if (requestId) {
+      const pending = pendingRequests.get(requestId);
+      if (pending) {
+        logger.info('Routing face_verified to web client', { webSocketId: pending.webSocketId, result });
+        io.to(pending.webSocketId).emit('face_verified', result);
+        pendingRequests.delete(requestId);
+      } else {
+        logger.warn('No pending request found for face_verified', { requestId });
+      }
+    } else {
+      logger.warn('face_verified received without requestId', { data });
+    }
+  });
+
+  // Face registration result
+  socket.on('face_registered', (data) => {
+    const { requestId, ...result } = data;
+    if (requestId) {
+      const pending = pendingRequests.get(requestId);
+      if (pending) {
+        io.to(pending.webSocketId).emit('face_registered', result);
+        pendingRequests.delete(requestId);
+      }
+    }
+  });
+
   // Handle disconnect
   socket.on('disconnect', async () => {
     const agentId = socket.data.agentId;
@@ -208,7 +240,7 @@ export function hasActiveAgentForUser(userId: string): boolean {
 export function routeToAgent(
   io: TypedServer,
   userId: string,
-  event: 'search_request' | 'file_request' | 'take_screenshot' | 'get_clipboard',
+  event: 'search_request' | 'file_request' | 'take_screenshot' | 'get_clipboard' | 'verify_face' | 'register_face',
   data: object,
   webSocketId: string
 ): string | null {

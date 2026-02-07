@@ -12,6 +12,7 @@ export interface DetectedFace {
   descriptor: Float32Array | null;
   landmarks: faceapi.FaceLandmarks68 | null;
   confidence: number;
+  dataUrl?: string; // Base64 image of the cropped face
 }
 
 export interface FaceDetectionOptions {
@@ -188,17 +189,40 @@ export function useFaceDetection(
       const resizedDetections = faceapi.resizeResults(detections, displaySize);
 
       // Convert to our DetectedFace format
-      const faces: DetectedFace[] = resizedDetections.map((detection) => ({
-        id: generateFaceId(),
-        box: {
-          x: detection.detection.box.x,
-          y: detection.detection.box.y,
-          width: detection.detection.box.width,
-          height: detection.detection.box.height,
-        },
-        descriptor: withDescriptors ? detection.descriptor : null,
-        landmarks: withLandmarks ? detection.landmarks : null,
-        confidence: detection.detection.score,
+      const faces: DetectedFace[] = await Promise.all(resizedDetections.map(async (detection) => {
+        const { x, y, width, height } = detection.detection.box;
+        
+        // Extract face crop
+        let dataUrl: string | undefined;
+        try {
+          const tempCanvas = document.createElement('canvas');
+          // Add some padding for better recognition context (InsightFace likes it)
+          const padding = 20;
+          const padX = Math.max(0, x - padding);
+          const padY = Math.max(0, y - padding);
+          const padW = Math.min(video.videoWidth - padX, width + padding * 2);
+          const padH = Math.min(video.videoHeight - padY, height + padding * 2);
+
+          tempCanvas.width = padW;
+          tempCanvas.height = padH;
+          const tempCtx = tempCanvas.getContext('2d');
+          
+          if (tempCtx) {
+            tempCtx.drawImage(video, padX, padY, padW, padH, 0, 0, padW, padH);
+            dataUrl = tempCanvas.toDataURL('image/jpeg', 0.8);
+          }
+        } catch (e) {
+          console.error('Failed to crop face:', e);
+        }
+
+        return {
+          id: generateFaceId(),
+          box: { x, y, width, height },
+          descriptor: withDescriptors ? detection.descriptor : null,
+          landmarks: withLandmarks ? detection.landmarks : null,
+          confidence: detection.detection.score,
+          dataUrl
+        };
       }));
 
       setDetectedFaces(faces);
