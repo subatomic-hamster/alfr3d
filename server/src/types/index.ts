@@ -1,4 +1,4 @@
-// Types for alfr3d server
+// Types for Friday server
 // Mirrors web-dashboard types with server-specific additions
 
 // ============ User & Auth ============

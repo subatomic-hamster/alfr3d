@@ -1,7 +1,7 @@
 {
-  "name": "alfr3d-server",
+  "name": "friday-server",
   "version": "1.0.0",
-  "description": "WebSocket server for alfr3d AI companion",
+  "description": "WebSocket server for Friday AI companion",
   "main": "dist/index.js",
   "type": "module",
   "scripts": {
@@ -24,7 +24,7 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@google/generative-ai": "^0.21.0",
+    "openai": "^4.80.0",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",

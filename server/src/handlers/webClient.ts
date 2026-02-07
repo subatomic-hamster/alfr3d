@@ -424,7 +424,7 @@ export function setupWebClientHandlers(io: TypedServer, socket: TypedSocket): vo
 
         if (!agentAvailable) {
           // No desktop agent - inform user
-          aiResponse = `I'd like to help you with that, but I need your desktop agent to be connected to access your computer. Please make sure the alfr3d desktop agent is running.
+          aiResponse = `I'd like to help you with that, but I need your desktop agent to be connected to access your computer. Please make sure the Friday desktop agent is running.
 
 The tools I wanted to use: ${chatResult.toolCalls.map(t => t.name).join(', ')}`;
         } else {

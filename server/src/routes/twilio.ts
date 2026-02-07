@@ -22,7 +22,7 @@ export function createTwilioRoutes(io: Server): Router {
 
     // Generate greeting TwiML
     const twiml = twilioService.generateGreetingTwiml(
-      "Hello! I'm alfr3d, your AI assistant. How can I help you today?"
+      "Hello! I'm Friday, your AI assistant. How can I help you today?"
     );
 
     res.type('text/xml');
