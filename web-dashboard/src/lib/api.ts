@@ -1,5 +1,5 @@
 /**
- * API client for REST calls to the alfr3d server
+ * API client for REST calls to the Friday server
  * Handles authentication and request/response formatting
  */
 

@@ -5,7 +5,7 @@
 
 import type { Contact } from '@/types';
 
-const STORAGE_KEY = 'alfr3d_contacts';
+const STORAGE_KEY = 'friday_contacts';
 
 interface StoredContact {
   id: string;

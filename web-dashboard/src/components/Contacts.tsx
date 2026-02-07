@@ -44,15 +44,15 @@ function ContactCard({ contact, onEdit, onDelete, onRemoveFace }: ContactCardPro
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
+    <div className="glass-panel glass-panel-highlight rounded-2xl overflow-hidden hover:border-primary/20 transition-all duration-200">
       <div className="p-4">
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-full bg-primary/20 flex items-center justify-center">
+            <div className="w-12 h-12 rounded-xl bg-primary/15 flex items-center justify-center glow-primary-sm">
               <User className="w-6 h-6 text-primary" />
             </div>
             <div>
-              <h3 className="font-semibold">{contact.name}</h3>
+              <h3 className="font-semibold text-foreground">{contact.name}</h3>
               {contact.relationship && (
                 <p className="text-sm text-muted-foreground capitalize">{contact.relationship}</p>
               )}
@@ -61,14 +61,14 @@ function ContactCard({ contact, onEdit, onDelete, onRemoveFace }: ContactCardPro
           <div className="flex items-center gap-1">
             <button
               onClick={() => onEdit(contact)}
-              className="p-2 hover:bg-secondary rounded-lg transition-colors"
+              className="p-2 hover:bg-secondary rounded-xl transition-colors duration-200"
               title="Edit contact"
             >
               <Edit2 className="w-4 h-4" />
             </button>
             <button
               onClick={() => onDelete(contact)}
-              className="p-2 hover:bg-destructive/20 text-destructive rounded-lg transition-colors"
+              className="p-2 hover:bg-danger/20 text-danger rounded-xl transition-colors duration-200"
               title="Delete contact"
             >
               <Trash2 className="w-4 h-4" />
@@ -78,25 +78,25 @@ function ContactCard({ contact, onEdit, onDelete, onRemoveFace }: ContactCardPro
 
         {/* Stats */}
         <div className="mt-4 flex items-center gap-4 text-sm text-muted-foreground">
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <ImageIcon className="w-4 h-4" />
             <span>{contact.faceDescriptors.length} face samples</span>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5">
             <Eye className="w-4 h-4" />
             <span>Seen {contact.seenCount} times</span>
           </div>
         </div>
 
         {contact.lastSeenAt && (
-          <div className="mt-2 flex items-center gap-1 text-xs text-muted-foreground">
+          <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
             <Clock className="w-3 h-3" />
             <span>Last seen: {new Date(contact.lastSeenAt).toLocaleString()}</span>
           </div>
         )}
 
         {contact.notes && (
-          <p className="mt-3 text-sm text-muted-foreground">{contact.notes}</p>
+          <p className="mt-3 text-sm text-muted-foreground leading-relaxed">{contact.notes}</p>
         )}
 
         {/* Metadata */}
@@ -116,9 +116,9 @@ function ContactCard({ contact, onEdit, onDelete, onRemoveFace }: ContactCardPro
 
         {/* Tags */}
         {contact.metadata?.tags && contact.metadata.tags.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1">
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {contact.metadata.tags.map((tag, i) => (
-              <span key={i} className="px-2 py-0.5 bg-secondary text-xs rounded-full">
+              <span key={i} className="px-2.5 py-0.5 bg-primary/10 text-primary text-xs rounded-full border border-primary/20">
                 {tag}
               </span>
             ))}
@@ -127,10 +127,10 @@ function ContactCard({ contact, onEdit, onDelete, onRemoveFace }: ContactCardPro
 
         {/* Expandable face descriptors section */}
         {contact.faceDescriptors.length > 0 && (
-          <div className="mt-4 border-t border-border pt-4">
+          <div className="mt-4 border-t border-border/40 pt-4">
             <button
               onClick={() => setExpanded(!expanded)}
-              className="flex items-center justify-between w-full text-sm font-medium"
+              className="flex items-center justify-between w-full text-sm font-medium hover:text-primary transition-colors duration-200"
             >
               <span>Face Samples ({contact.faceDescriptors.length})</span>
               {expanded ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
@@ -141,7 +141,7 @@ function ContactCard({ contact, onEdit, onDelete, onRemoveFace }: ContactCardPro
                 {contact.faceDescriptors.map((fd, index) => (
                   <div
                     key={index}
-                    className="flex items-center justify-between p-2 bg-secondary/50 rounded"
+                    className="flex items-center justify-between p-2.5 bg-secondary/50 rounded-xl"
                   >
                     <div className="text-xs">
                       <p>Sample #{index + 1}</p>
@@ -154,7 +154,7 @@ function ContactCard({ contact, onEdit, onDelete, onRemoveFace }: ContactCardPro
                     </div>
                     <button
                       onClick={() => onRemoveFace(contact, index)}
-                      className="p-1 hover:bg-destructive/20 text-destructive rounded"
+                      className="p-1.5 hover:bg-danger/20 text-danger rounded-xl transition-colors duration-200"
                       title="Remove this face sample"
                     >
                       <X className="w-4 h-4" />
@@ -221,34 +221,34 @@ function EditContactModal({ contact, onSave, onClose }: EditContactModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card border border-border rounded-lg w-full max-w-lg max-h-[90vh] overflow-auto">
-        <div className="flex items-center justify-between p-4 border-b border-border sticky top-0 bg-card">
-          <h3 className="font-semibold">{contact ? 'Edit Contact' : 'New Contact'}</h3>
-          <button onClick={onClose} className="p-1 hover:bg-secondary rounded">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="glass-panel rounded-2xl w-full max-w-lg max-h-[90vh] overflow-auto animate-fade-up">
+        <div className="flex items-center justify-between p-5 border-b border-border/40 sticky top-0 glass-panel rounded-t-2xl">
+          <h3 className="font-display text-lg">{contact ? 'Edit Contact' : 'New Contact'}</h3>
+          <button onClick={onClose} className="p-1.5 hover:bg-secondary rounded-xl transition-colors duration-200">
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-4 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div>
-            <label className="block text-sm font-medium mb-1">Name *</label>
+            <label className="block text-sm font-medium mb-1.5">Name *</label>
             <input
               type="text"
               value={formData.name}
               onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               placeholder="Enter name"
-              className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full px-3.5 py-2.5 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-all duration-200"
               autoFocus
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-1">Relationship</label>
+            <label className="block text-sm font-medium mb-1.5">Relationship</label>
             <select
               value={formData.relationship}
               onChange={(e) => setFormData({ ...formData, relationship: e.target.value })}
-              className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full px-3.5 py-2.5 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 transition-all duration-200"
             >
               <option value="">Select...</option>
               <option value="family">Family</option>
@@ -260,17 +260,17 @@ function EditContactModal({ contact, onSave, onClose }: EditContactModalProps) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium mb-1">Notes</label>
+            <label className="block text-sm font-medium mb-1.5">Notes</label>
             <textarea
               value={formData.notes}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
               placeholder="Add notes about this contact..."
               rows={3}
-              className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+              className="w-full px-3.5 py-2.5 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 transition-all duration-200 resize-none"
             />
           </div>
 
-          <div className="border-t border-border pt-4">
+          <div className="border-t border-border/40 pt-4">
             <h4 className="text-sm font-medium mb-3">Contact Info</h4>
 
             <div className="space-y-3">
@@ -286,7 +286,7 @@ function EditContactModal({ contact, onSave, onClose }: EditContactModalProps) {
                     })
                   }
                   placeholder="email@example.com"
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+                  className="w-full px-3.5 py-2.5 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 transition-all duration-200 text-sm"
                 />
               </div>
 
@@ -302,7 +302,7 @@ function EditContactModal({ contact, onSave, onClose }: EditContactModalProps) {
                     })
                   }
                   placeholder="+1 (555) 123-4567"
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+                  className="w-full px-3.5 py-2.5 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 transition-all duration-200 text-sm"
                 />
               </div>
 
@@ -318,7 +318,7 @@ function EditContactModal({ contact, onSave, onClose }: EditContactModalProps) {
                     })
                   }
                   placeholder="Company or organization"
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+                  className="w-full px-3.5 py-2.5 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 transition-all duration-200 text-sm"
                 />
               </div>
 
@@ -331,28 +331,28 @@ function EditContactModal({ contact, onSave, onClose }: EditContactModalProps) {
                     onChange={(e) => setTagInput(e.target.value)}
                     onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addTag())}
                     placeholder="Add a tag"
-                    className="flex-1 px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring text-sm"
+                    className="flex-1 px-3.5 py-2.5 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 transition-all duration-200 text-sm"
                   />
                   <button
                     type="button"
                     onClick={addTag}
-                    className="px-3 py-2 bg-secondary hover:bg-secondary/80 rounded-lg"
+                    className="px-3.5 py-2.5 bg-secondary hover:bg-secondary/80 rounded-xl transition-colors duration-200"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
                 </div>
                 {formData.metadata.tags && formData.metadata.tags.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1">
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {formData.metadata.tags.map((tag, i) => (
                       <span
                         key={i}
-                        className="px-2 py-0.5 bg-secondary text-xs rounded-full flex items-center gap-1"
+                        className="px-2.5 py-0.5 bg-primary/10 text-primary text-xs rounded-full flex items-center gap-1 border border-primary/20"
                       >
                         {tag}
                         <button
                           type="button"
                           onClick={() => removeTag(tag)}
-                          className="hover:text-destructive"
+                          className="hover:text-danger transition-colors duration-200"
                         >
                           <X className="w-3 h-3" />
                         </button>
@@ -364,18 +364,18 @@ function EditContactModal({ contact, onSave, onClose }: EditContactModalProps) {
             </div>
           </div>
 
-          <div className="flex gap-2 pt-4 border-t border-border">
+          <div className="flex gap-2 pt-4 border-t border-border/40">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2 px-4 bg-secondary hover:bg-secondary/80 rounded-lg font-medium transition-colors"
+              className="flex-1 py-2.5 px-4 bg-secondary hover:bg-secondary/80 rounded-xl font-medium transition-colors duration-200"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={!formData.name.trim()}
-              className="flex-1 py-2 px-4 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex-1 py-2.5 px-4 bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl font-medium transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed glow-primary-sm"
             >
               <Check className="w-4 h-4 inline mr-1" />
               Save
@@ -422,9 +422,9 @@ function StorageModeIndicator({
   const getColor = () => {
     switch (mode) {
       case 'api':
-        return 'text-green-500';
+        return 'text-success';
       case 'local':
-        return 'text-yellow-500';
+        return 'text-warning';
       case 'checking':
         return 'text-muted-foreground';
     }
@@ -437,7 +437,7 @@ function StorageModeIndicator({
       {mode !== 'checking' && (
         <button
           onClick={onRefresh}
-          className="p-1 hover:bg-secondary rounded"
+          className="p-1 hover:bg-primary/10 rounded-xl transition-colors"
           title="Check connection"
         >
           <RefreshCw className="w-3 h-3" />
@@ -606,7 +606,7 @@ export function Contacts() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `alfr3d-contacts-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `friday-contacts-${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }, []);
@@ -646,11 +646,11 @@ export function Contacts() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="p-4 border-b border-border bg-card">
+      <div className="p-4 border-b border-border/40 glass-panel rounded-none">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold flex items-center gap-2">
-              <Users className="w-5 h-5" />
+              <Users className="w-5 h-5 text-primary" />
               Contacts
             </h2>
             <div className="flex items-center gap-4 mt-1">
@@ -664,12 +664,12 @@ export function Contacts() {
             <button
               onClick={handleExport}
               disabled={contacts.length === 0}
-              className="p-2 hover:bg-secondary rounded-lg transition-colors disabled:opacity-50"
+              className="p-2 hover:bg-primary/10 rounded-xl transition-colors disabled:opacity-50"
               title="Export local backup"
             >
               <Download className="w-5 h-5" />
             </button>
-            <label className="p-2 hover:bg-secondary rounded-lg transition-colors cursor-pointer" title="Import to local">
+            <label className="p-2 hover:bg-primary/10 rounded-xl transition-colors cursor-pointer" title="Import to local">
               <Upload className="w-5 h-5" />
               <input
                 type="file"
@@ -680,7 +680,7 @@ export function Contacts() {
             </label>
             <button
               onClick={() => setShowNewContact(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg font-medium transition-colors"
+              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl font-medium transition-colors glow-primary-sm"
             >
               <Plus className="w-4 h-4" />
               Add Contact
@@ -697,13 +697,13 @@ export function Contacts() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search contacts..."
-              className="w-full pl-10 pr-4 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+              className="w-full pl-10 pr-4 py-2 bg-background/50 border border-border/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-colors"
             />
           </div>
           <select
             value={relationshipFilter}
             onChange={(e) => setRelationshipFilter(e.target.value)}
-            className="px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+            className="px-3 py-2 bg-background/50 border border-border/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-colors"
           >
             <option value="">All Relationships</option>
             {relationships.map((rel) => (
@@ -719,12 +719,12 @@ export function Contacts() {
       <div className="flex-1 overflow-auto p-4">
         {/* Error */}
         {error && (
-          <div className="mb-4 flex items-center gap-3 p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
+          <div className="mb-4 flex items-center gap-3 p-4 bg-danger/10 border border-danger/20 rounded-xl text-danger animate-fade-up">
             <AlertCircle className="w-5 h-5 shrink-0" />
             <p className="text-sm">{error}</p>
             <button
               onClick={() => setError(null)}
-              className="ml-auto p-1 hover:bg-destructive/20 rounded"
+              className="ml-auto p-1 hover:bg-danger/20 rounded-xl transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -733,7 +733,7 @@ export function Contacts() {
 
         {/* Offline mode notice */}
         {storageMode === 'local' && (
-          <div className="mb-4 flex items-center gap-3 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-yellow-600 dark:text-yellow-500">
+          <div className="mb-4 flex items-center gap-3 p-3 bg-warning/10 border border-warning/20 rounded-xl text-warning animate-fade-up">
             <CloudOff className="w-5 h-5 shrink-0" />
             <p className="text-sm">
               Database not connected. Contacts are being saved locally in your browser.
@@ -750,7 +750,7 @@ export function Contacts() {
 
         {/* Empty state */}
         {!isLoading && contacts.length === 0 && (
-          <div className="flex flex-col items-center justify-center p-8 text-center">
+          <div className="flex flex-col items-center justify-center p-8 text-center animate-fade-up">
             <Users className="w-16 h-16 text-muted-foreground/50 mb-4" />
             <h3 className="font-medium mb-2">No contacts yet</h3>
             <p className="text-sm text-muted-foreground mb-4">
@@ -758,7 +758,7 @@ export function Contacts() {
             </p>
             <button
               onClick={() => setShowNewContact(true)}
-              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg font-medium transition-colors"
+              className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl font-medium transition-colors glow-primary-sm"
             >
               <Plus className="w-4 h-4" />
               Add Contact
@@ -768,7 +768,7 @@ export function Contacts() {
 
         {/* No results */}
         {!isLoading && contacts.length > 0 && filteredContacts.length === 0 && (
-          <div className="flex flex-col items-center justify-center p-8 text-center">
+          <div className="flex flex-col items-center justify-center p-8 text-center animate-fade-up">
             <Search className="w-12 h-12 text-muted-foreground/50 mb-4" />
             <p className="text-sm text-muted-foreground">No contacts match your search.</p>
           </div>
@@ -776,7 +776,7 @@ export function Contacts() {
 
         {/* Contact grid */}
         {filteredContacts.length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 stagger-children">
             {filteredContacts.map((contact) => (
               <ContactCard
                 key={contact.id}
@@ -804,8 +804,8 @@ export function Contacts() {
 
       {/* Delete Confirmation Modal */}
       {deleteConfirm && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-card border border-border rounded-lg w-full max-w-sm p-6">
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+          <div className="glass-panel rounded-2xl w-full max-w-sm p-6 animate-fade-up">
             <h3 className="font-semibold mb-2">Delete Contact</h3>
             <p className="text-sm text-muted-foreground mb-4">
               Are you sure you want to delete "{deleteConfirm.name}"? This will also remove all
@@ -814,13 +814,13 @@ export function Contacts() {
             <div className="flex gap-2">
               <button
                 onClick={() => setDeleteConfirm(null)}
-                className="flex-1 py-2 px-4 bg-secondary hover:bg-secondary/80 rounded-lg font-medium transition-colors"
+                className="flex-1 py-2 px-4 bg-secondary hover:bg-secondary/80 rounded-xl font-medium transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={() => handleDeleteContact(deleteConfirm)}
-                className="flex-1 py-2 px-4 bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-lg font-medium transition-colors"
+                className="flex-1 py-2 px-4 bg-danger text-white hover:bg-danger/90 rounded-xl font-medium transition-colors"
               >
                 Delete
               </button>

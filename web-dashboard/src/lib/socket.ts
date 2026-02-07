@@ -1,5 +1,5 @@
 /**
- * Socket.IO client for real-time communication with alfr3d server
+ * Socket.IO client for real-time communication with Friday server
  */
 
 import { io, Socket } from 'socket.io-client';

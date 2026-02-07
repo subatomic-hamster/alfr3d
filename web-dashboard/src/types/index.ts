@@ -1,4 +1,4 @@
-// Types for alfr3d web dashboard
+// Types for Friday web dashboard
 
 // ============ User & Auth ============
 export interface User {

@@ -133,26 +133,28 @@ export function Chat() {
   }, []);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex flex-col h-full animate-fade-up">
       {/* Header */}
-      <div className="p-4 border-b border-border bg-card">
-        <h2 className="text-lg font-semibold">Chat with Alfred</h2>
-        <p className="text-sm text-muted-foreground">
+      <div className="p-5 border-b border-border/60 glass-panel">
+        <h2 className="text-lg font-semibold text-foreground">Chat with Friday</h2>
+        <p className="text-sm text-muted-foreground mt-0.5">
           Ask questions, request files, or get help with your computer
         </p>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-auto p-4 space-y-4">
+      <div className="flex-1 overflow-auto p-4 space-y-5">
         {messages.length === 0 ? (
           <div className="flex items-center justify-center h-full text-muted-foreground">
-            <div className="text-center max-w-md">
-              <Bot className="w-12 h-12 mx-auto mb-4 opacity-50" />
-              <p className="font-medium">Start a conversation</p>
+            <div className="text-center max-w-md animate-fade-up">
+              <div className="w-16 h-16 mx-auto mb-5 rounded-2xl bg-primary/10 flex items-center justify-center glow-primary-sm">
+                <Bot className="w-8 h-8 text-primary animate-float" />
+              </div>
+              <p className="font-display text-xl text-foreground">Start a conversation</p>
               <p className="text-sm mt-2">
                 Try asking me to find files, check your system status, or help with tasks.
               </p>
-              <div className="mt-4 flex flex-wrap gap-2 justify-center">
+              <div className="mt-5 flex flex-wrap gap-2 justify-center stagger-children">
                 {[
                   'Find my recent documents',
                   "How's my computer doing?",
@@ -161,7 +163,7 @@ export function Chat() {
                   <button
                     key={suggestion}
                     onClick={() => setInput(suggestion)}
-                    className="px-3 py-1.5 text-sm bg-secondary hover:bg-secondary/80 rounded-full transition-colors"
+                    className="px-4 py-2 text-sm glass-panel rounded-full hover:bg-glass-highlight transition-all duration-200 hover:border-primary/30 hover:text-primary"
                   >
                     {suggestion}
                   </button>
@@ -173,41 +175,41 @@ export function Chat() {
           messages.map((message) => (
             <div
               key={message.id}
-              className={`flex gap-3 ${message.role === 'user' ? 'flex-row-reverse' : ''}`}
+              className={`flex gap-3 animate-fade-up ${message.role === 'user' ? 'flex-row-reverse' : ''}`}
             >
               <div
-                className={`p-2 rounded-full shrink-0 ${
+                className={`p-2 rounded-xl shrink-0 ${
                   message.role === 'user'
-                    ? 'bg-primary text-primary-foreground'
-                    : 'bg-secondary'
+                    ? 'bg-primary text-primary-foreground glow-primary-sm'
+                    : 'glass-panel'
                 }`}
               >
                 {message.role === 'user' ? (
                   <User className="w-4 h-4" />
                 ) : (
-                  <Bot className="w-4 h-4" />
+                  <Bot className="w-4 h-4 text-primary" />
                 )}
               </div>
               <div className={`max-w-[80%] ${message.role === 'user' ? 'text-right' : ''}`}>
                 <div
-                  className={`p-3 rounded-lg ${
+                  className={`p-3.5 rounded-xl ${
                     message.role === 'user'
-                      ? 'bg-primary text-primary-foreground'
-                      : 'bg-card border border-border'
+                      ? 'bg-primary text-primary-foreground glow-primary-sm'
+                      : 'glass-panel glass-panel-highlight'
                   }`}
                 >
-                  <p className="whitespace-pre-wrap">{message.content}</p>
+                  <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
                   {message.audioUrl && (
                     <button
                       onClick={() => playAudio(message.audioUrl!)}
-                      className="mt-2 flex items-center gap-1 text-xs opacity-70 hover:opacity-100"
+                      className="mt-2 flex items-center gap-1.5 text-xs opacity-70 hover:opacity-100 transition-opacity duration-200"
                     >
                       <Volume2 className="w-3 h-3" />
                       Play audio
                     </button>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">
+                <p className="text-xs text-muted-foreground mt-1.5 px-1">
                   {message.timestamp.toLocaleTimeString([], {
                     hour: '2-digit',
                     minute: '2-digit',
@@ -219,12 +221,16 @@ export function Chat() {
         )}
 
         {isLoading && (
-          <div className="flex gap-3">
-            <div className="p-2 rounded-full bg-secondary shrink-0">
-              <Bot className="w-4 h-4" />
+          <div className="flex gap-3 animate-fade-up">
+            <div className="p-2 rounded-xl glass-panel shrink-0">
+              <Bot className="w-4 h-4 text-primary" />
             </div>
-            <div className="p-3 rounded-lg bg-card border border-border">
-              <Loader2 className="w-4 h-4 animate-spin" />
+            <div className="p-3.5 rounded-xl glass-panel glass-panel-highlight">
+              <div className="flex items-center gap-1.5">
+                <div className="w-1.5 h-1.5 rounded-full bg-primary animate-breathe" style={{ animationDelay: '0ms' }} />
+                <div className="w-1.5 h-1.5 rounded-full bg-primary animate-breathe" style={{ animationDelay: '300ms' }} />
+                <div className="w-1.5 h-1.5 rounded-full bg-primary animate-breathe" style={{ animationDelay: '600ms' }} />
+              </div>
             </div>
           </div>
         )}
@@ -234,27 +240,27 @@ export function Chat() {
 
       {/* Error banner */}
       {error && (
-        <div className="px-4 py-2 bg-destructive/10 border-t border-destructive/20 flex items-center gap-2 text-destructive">
-          <AlertCircle className="w-4 h-4" />
+        <div className="mx-4 mb-2 px-4 py-2.5 bg-danger/10 border border-danger/20 rounded-xl flex items-center gap-2 text-danger animate-fade-up">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           <span className="text-sm">{error}</span>
         </div>
       )}
 
       {/* Input */}
-      <div className="p-4 border-t border-border bg-card">
-        <form onSubmit={handleSubmit} className="flex gap-2">
+      <div className="p-4 border-t border-border/60 glass-panel">
+        <form onSubmit={handleSubmit} className="flex gap-3">
           <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Type a message..."
             disabled={isLoading}
-            className="flex-1 px-4 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+            className="flex-1 px-4 py-2.5 bg-background/50 border border-input rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 disabled:opacity-50 transition-all duration-200 placeholder:text-muted-foreground/60"
           />
           <button
             type="submit"
             disabled={!input.trim() || isLoading}
-            className="px-4 py-2 bg-primary text-primary-foreground rounded-lg hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-4 py-2.5 bg-primary text-primary-foreground rounded-xl hover:bg-primary/90 transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed glow-primary-sm hover:glow-primary"
           >
             {isLoading ? (
               <Loader2 className="w-5 h-5 animate-spin" />

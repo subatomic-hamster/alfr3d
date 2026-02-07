@@ -58,10 +58,22 @@ function AppContent() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-zinc-950">
-        <div className="flex flex-col items-center gap-4">
-          <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-500"></div>
-          <p className="text-zinc-400">Loading...</p>
+      <div className="flex items-center justify-center min-h-screen bg-background relative overflow-hidden">
+        {/* Ambient glow */}
+        <div className="absolute top-1/3 left-1/2 -translate-x-1/2 w-[500px] h-[500px] bg-primary/[0.03] rounded-full blur-[120px]" />
+        
+        <div className="flex flex-col items-center gap-5 relative z-10 animate-fade-up">
+          {/* Spinner */}
+          <div className="relative w-14 h-14">
+            <div className="absolute inset-0 rounded-xl border-2 border-primary/10" />
+            <div className="absolute inset-0 rounded-xl border-2 border-transparent border-t-primary animate-spin" />
+            <div className="absolute inset-2 rounded-lg bg-primary/5 flex items-center justify-center">
+              <span className="text-primary text-xs font-bold" style={{ fontFamily: "'DM Sans', sans-serif" }}>A3</span>
+            </div>
+          </div>
+          <div className="text-center">
+            <p className="text-muted-foreground text-[13px]" style={{ fontFamily: "'DM Sans', sans-serif" }}>Initializing...</p>
+          </div>
         </div>
       </div>
     );
@@ -74,7 +86,7 @@ function AppContent() {
           path="/" 
           element={
             <ProtectedRoute>
-              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
                 <FaceRecognition />
               </div>
             </ProtectedRoute>
@@ -88,7 +100,7 @@ function AppContent() {
           path="/files" 
           element={
             <ProtectedRoute>
-              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
                 <FileSearch />
               </div>
             </ProtectedRoute>
@@ -98,7 +110,7 @@ function AppContent() {
           path="/history" 
           element={
             <ProtectedRoute>
-              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
                 <ConversationHistory />
               </div>
             </ProtectedRoute>
@@ -108,7 +120,7 @@ function AppContent() {
           path="/system" 
           element={
             <ProtectedRoute>
-              <div className="min-h-[calc(100vh-4rem)] md:min-h-screen pb-20 md:pb-0">
+              <div className="min-h-[calc(100vh-3.5rem)] md:min-h-screen pb-20 md:pb-0">
                 <SystemDashboard />
               </div>
             </ProtectedRoute>
@@ -118,7 +130,7 @@ function AppContent() {
           path="/chat" 
           element={
             <ProtectedRoute>
-              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
                 <Chat />
               </div>
             </ProtectedRoute>
@@ -128,7 +140,7 @@ function AppContent() {
           path="/contacts" 
           element={
             <ProtectedRoute>
-              <div className="h-[calc(100vh-4rem)] md:h-screen pb-16 md:pb-0">
+              <div className="h-[calc(100vh-3.5rem)] md:h-screen pb-16 md:pb-0">
                 <Contacts />
               </div>
             </ProtectedRoute>

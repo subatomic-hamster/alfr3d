@@ -96,11 +96,11 @@ function AddContactModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-card border border-border rounded-lg w-full max-w-md">
-        <div className="flex items-center justify-between p-4 border-b border-border">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div className="glass-panel rounded-2xl w-full max-w-md animate-fade-up">
+        <div className="flex items-center justify-between p-4 border-b border-border/40">
           <h3 className="font-semibold">Add Contact</h3>
-          <button onClick={onClose} className="p-1 hover:bg-secondary rounded">
+          <button onClick={onClose} className="p-1 hover:bg-primary/10 rounded-xl transition-colors">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -111,9 +111,9 @@ function AddContactModal({
             <button
               type="button"
               onClick={() => setMode('new')}
-              className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-colors ${
+              className={`flex-1 py-2 px-4 rounded-xl text-sm font-medium transition-colors ${
                 mode === 'new'
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-primary text-primary-foreground glow-primary-sm'
                   : 'bg-secondary hover:bg-secondary/80'
               }`}
             >
@@ -122,9 +122,9 @@ function AddContactModal({
             <button
               type="button"
               onClick={() => setMode('existing')}
-              className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-colors ${
+              className={`flex-1 py-2 px-4 rounded-xl text-sm font-medium transition-colors ${
                 mode === 'existing'
-                  ? 'bg-primary text-primary-foreground'
+                  ? 'bg-primary text-primary-foreground glow-primary-sm'
                   : 'bg-secondary hover:bg-secondary/80'
               }`}
             >
@@ -141,7 +141,7 @@ function AddContactModal({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Enter name"
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-background/50 border border-border/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-colors"
                   autoFocus
                 />
               </div>
@@ -150,7 +150,7 @@ function AddContactModal({
                 <select
                   value={relationship}
                   onChange={(e) => setRelationship(e.target.value)}
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-background/50 border border-border/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-colors"
                 >
                   <option value="">Select...</option>
                   <option value="family">Family</option>
@@ -167,7 +167,7 @@ function AddContactModal({
                   value={organization}
                   onChange={(e) => setOrganization(e.target.value)}
                   placeholder="Company, school, etc."
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-background/50 border border-border/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-colors"
                 />
               </div>
               <div>
@@ -177,7 +177,7 @@ function AddContactModal({
                   onChange={(e) => setNotes(e.target.value)}
                   placeholder="Any notes about this person..."
                   rows={2}
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring resize-none"
+                  className="w-full px-3 py-2 bg-background/50 border border-border/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-colors resize-none"
                 />
               </div>
               {suggestedMetadata?.tags && suggestedMetadata.tags.length > 0 && (
@@ -187,7 +187,7 @@ function AddContactModal({
                     {suggestedMetadata.tags.map((tag, i) => (
                       <span
                         key={i}
-                        className="px-2 py-0.5 bg-primary/10 text-primary text-xs rounded-full"
+                        className="px-2 py-0.5 bg-primary/20 text-primary text-xs rounded-full"
                       >
                         {tag}
                       </span>
@@ -207,7 +207,7 @@ function AddContactModal({
                 <select
                   value={selectedContactId}
                   onChange={(e) => setSelectedContactId(e.target.value)}
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring"
+                  className="w-full px-3 py-2 bg-background/50 border border-border/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-colors"
                 >
                   <option value="">Select a contact...</option>
                   {contacts.map((contact) => (
@@ -224,7 +224,7 @@ function AddContactModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2 px-4 bg-secondary hover:bg-secondary/80 rounded-lg font-medium transition-colors"
+              className="flex-1 py-2 px-4 bg-secondary hover:bg-secondary/80 rounded-xl font-medium transition-colors"
             >
               Cancel
             </button>
@@ -233,7 +233,7 @@ function AddContactModal({
               disabled={
                 (mode === 'new' && !name.trim()) || (mode === 'existing' && !selectedContactId)
               }
-              className="flex-1 py-2 px-4 bg-primary text-primary-foreground hover:bg-primary/90 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex-1 py-2 px-4 bg-primary text-primary-foreground hover:bg-primary/90 rounded-xl font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed glow-primary-sm"
             >
               <Check className="w-4 h-4 inline mr-1" />
               Save
@@ -280,9 +280,9 @@ function StorageModeIndicator({
   const getColor = () => {
     switch (mode) {
       case 'api':
-        return 'text-green-500';
+        return 'text-success';
       case 'local':
-        return 'text-yellow-500';
+        return 'text-warning';
       case 'checking':
         return 'text-muted-foreground';
     }
@@ -295,7 +295,7 @@ function StorageModeIndicator({
       {mode !== 'checking' && (
         <button
           onClick={onRefresh}
-          className="p-1 hover:bg-secondary rounded"
+          className="p-1 hover:bg-primary/10 rounded-xl transition-colors"
           title="Check connection"
         >
           <RefreshCw className="w-3 h-3" />
@@ -321,7 +321,7 @@ function AutoCreateToast({
   }, [onDismiss]);
 
   return (
-    <div className="flex items-center gap-3 p-3 bg-green-500/10 border border-green-500/30 rounded-lg text-green-600 dark:text-green-400 animate-in slide-in-from-top-2 duration-300">
+    <div className="flex items-center gap-3 p-3 bg-success/10 border border-success/30 rounded-xl text-success animate-fade-up">
       <CheckCircle className="w-5 h-5 shrink-0" />
       <div className="flex-1">
         <p className="font-medium text-sm">Contact created automatically</p>
@@ -331,7 +331,7 @@ function AutoCreateToast({
           {' '}— {Math.round(contact.confidence * 100)}% confidence
         </p>
       </div>
-      <button onClick={onDismiss} className="p-1 hover:bg-green-500/20 rounded">
+      <button onClick={onDismiss} className="p-1 hover:bg-success/20 rounded-xl transition-colors">
         <X className="w-4 h-4" />
       </button>
     </div>
@@ -365,10 +365,10 @@ function AISuggestionCard({
   const info = suggestion.extractedInfo;
 
   return (
-    <div className="bg-gradient-to-r from-purple-500/10 to-blue-500/10 border border-purple-500/30 rounded-lg p-3">
+    <div className="bg-gradient-to-r from-primary/10 to-primary/5 border border-primary/30 rounded-xl p-3">
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-purple-500 shrink-0" />
+          <Sparkles className="w-4 h-4 text-primary shrink-0" />
           <div>
             <p className="font-medium text-sm">{info.name}</p>
             <p className="text-xs text-muted-foreground">
@@ -379,14 +379,14 @@ function AISuggestionCard({
         <div className="flex items-center gap-1">
           <button
             onClick={onAccept}
-            className="p-1.5 bg-green-500/20 hover:bg-green-500/30 text-green-500 rounded transition-colors"
+            className="p-1.5 bg-success/20 hover:bg-success/30 text-success rounded-xl transition-colors"
             title="Accept suggestion"
           >
             <Check className="w-4 h-4" />
           </button>
           <button
             onClick={onReject}
-            className="p-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-500 rounded transition-colors"
+            className="p-1.5 bg-danger/20 hover:bg-danger/30 text-danger rounded-xl transition-colors"
             title="Reject suggestion"
           >
             <X className="w-4 h-4" />
@@ -397,18 +397,18 @@ function AISuggestionCard({
       {/* Quick info row */}
       <div className="flex flex-wrap items-center gap-2 mt-2 text-xs">
         {info.relationship && (
-          <span className="px-2 py-0.5 bg-secondary rounded-full capitalize">
+          <span className="px-2 py-0.5 bg-primary/20 rounded-full capitalize">
             {info.relationship}
           </span>
         )}
         {info.organization && (
-          <span className="flex items-center gap-1 px-2 py-0.5 bg-secondary rounded-full">
+          <span className="flex items-center gap-1 px-2 py-0.5 bg-primary/20 rounded-full">
             <Building className="w-3 h-3" />
             {info.organization}
           </span>
         )}
         {info.tags && info.tags.length > 0 && (
-          <span className="flex items-center gap-1 px-2 py-0.5 bg-secondary rounded-full">
+          <span className="flex items-center gap-1 px-2 py-0.5 bg-primary/20 rounded-full">
             <Tag className="w-3 h-3" />
             {info.tags.length} tags
           </span>
@@ -425,7 +425,7 @@ function AISuggestionCard({
       </button>
 
       {isExpanded && (
-        <div className="mt-2 pt-2 border-t border-border/50 text-xs space-y-1">
+        <div className="mt-2 pt-2 border-t border-border/40 text-xs space-y-1">
           <p className="text-muted-foreground">
             <span className="font-medium">Why:</span> {info.extractionReason}
           </p>
@@ -523,7 +523,7 @@ export function FaceRecognition() {
     minSpeechDurationMs: 500,
   });
 
-  // Voice call hook for talking to Alfr3d
+  // Voice call hook for talking to Friday
   const voiceCall = useVoiceCall({
     autoPlayAudio: true,
     playbackRate: 1.15,
@@ -815,7 +815,7 @@ export function FaceRecognition() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `alfr3d-contacts-${new Date().toISOString().split('T')[0]}.json`;
+    a.download = `friday-contacts-${new Date().toISOString().split('T')[0]}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }, [exportContacts]);
@@ -890,7 +890,7 @@ export function FaceRecognition() {
   return (
     <div className="flex flex-col h-full">
       {/* Header */}
-      <div className="p-4 border-b border-border bg-card">
+      <div className="p-4 border-b border-border/40 glass-panel rounded-none">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold">Face Recognition</h2>
@@ -904,8 +904,8 @@ export function FaceRecognition() {
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowDataTools(!showDataTools)}
-              className={`p-2 rounded-lg transition-colors ${
-                showDataTools ? 'bg-primary text-primary-foreground' : 'hover:bg-secondary'
+              className={`p-2 rounded-xl transition-colors ${
+                showDataTools ? 'bg-primary text-primary-foreground' : 'hover:bg-primary/10'
               }`}
               title="Import/Export"
             >
@@ -914,14 +914,14 @@ export function FaceRecognition() {
             <button
               onClick={loadContacts}
               disabled={isRecognitionLoading}
-              className="p-2 hover:bg-secondary rounded-lg transition-colors disabled:opacity-50"
+              className="p-2 hover:bg-primary/10 rounded-xl transition-colors disabled:opacity-50"
               title="Refresh contacts"
             >
               <RefreshCw className={`w-5 h-5 ${isRecognitionLoading ? 'animate-spin' : ''}`} />
             </button>
             <button
               onClick={() => setShowSettings(!showSettings)}
-              className="p-2 hover:bg-secondary rounded-lg transition-colors"
+              className="p-2 hover:bg-primary/10 rounded-xl transition-colors"
               title="Settings"
             >
               <Settings2 className="w-5 h-5" />
@@ -931,7 +931,7 @@ export function FaceRecognition() {
 
         {/* Data tools panel */}
         {showDataTools && (
-          <div className="mt-4 p-4 bg-secondary/50 rounded-lg">
+          <div className="mt-4 p-4 glass-panel rounded-xl">
             <h3 className="text-sm font-medium mb-3">Local Data Management</h3>
             <p className="text-xs text-muted-foreground mb-3">
               {storageMode === 'api' 
@@ -941,21 +941,21 @@ export function FaceRecognition() {
             <div className="flex flex-wrap gap-2">
               <button
                 onClick={handleExport}
-                className="flex items-center gap-2 px-3 py-2 bg-background border border-input rounded-lg hover:bg-secondary transition-colors"
+                className="flex items-center gap-2 px-3 py-2 bg-background/50 border border-border/40 rounded-xl hover:bg-primary/10 transition-colors"
               >
                 <Download className="w-4 h-4" />
                 Export Local
               </button>
               <button
                 onClick={handleImport}
-                className="flex items-center gap-2 px-3 py-2 bg-background border border-input rounded-lg hover:bg-secondary transition-colors"
+                className="flex items-center gap-2 px-3 py-2 bg-background/50 border border-border/40 rounded-xl hover:bg-primary/10 transition-colors"
               >
                 <Upload className="w-4 h-4" />
                 Import to Local
               </button>
               <button
                 onClick={handleClearLocal}
-                className="flex items-center gap-2 px-3 py-2 bg-destructive/10 border border-destructive/30 text-destructive rounded-lg hover:bg-destructive/20 transition-colors"
+                className="flex items-center gap-2 px-3 py-2 bg-danger/10 border border-danger/30 text-danger rounded-xl hover:bg-danger/20 transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
                 Clear Local
@@ -973,7 +973,7 @@ export function FaceRecognition() {
 
         {/* Settings panel */}
         {showSettings && (
-          <div className="mt-4 p-4 bg-secondary/50 rounded-lg space-y-4">
+          <div className="mt-4 p-4 glass-panel rounded-xl space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Detection Model</label>
@@ -983,7 +983,7 @@ export function FaceRecognition() {
                     setOptions({ ...options, useTinyModel: e.target.value === 'tiny' })
                   }
                   disabled={isWebcamActive}
-                  className="w-full px-3 py-2 bg-background border border-input rounded-lg focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+                  className="w-full px-3 py-2 bg-background/50 border border-border/40 rounded-xl focus:outline-none focus:ring-2 focus:ring-ring/50 focus:border-primary/40 transition-colors disabled:opacity-50"
                 >
                   <option value="ssd">SSD MobileNet (More Accurate)</option>
                   <option value="tiny">Tiny Face Detector (Faster)</option>
@@ -1003,7 +1003,7 @@ export function FaceRecognition() {
                     setOptions({ ...options, detectionInterval: Number(e.target.value) })
                   }
                   disabled={isWebcamActive}
-                  className="w-full disabled:opacity-50"
+                  className="w-full disabled:opacity-50 accent-primary"
                 />
               </div>
               <div>
@@ -1020,7 +1020,7 @@ export function FaceRecognition() {
                     setOptions({ ...options, minConfidence: Number(e.target.value) })
                   }
                   disabled={isWebcamActive}
-                  className="w-full disabled:opacity-50"
+                  className="w-full disabled:opacity-50 accent-primary"
                 />
               </div>
             </div>
@@ -1037,7 +1037,7 @@ export function FaceRecognition() {
       <div className="flex-1 p-4 flex flex-col gap-4 overflow-auto">
         {/* Model loading state */}
         {!isModelLoaded && (
-          <div className="flex items-center justify-center p-8">
+          <div className="flex items-center justify-center p-8 animate-fade-up">
             <div className="flex flex-col items-center gap-4 text-center">
               <Loader2 className="w-12 h-12 animate-spin text-primary" />
               <div>
@@ -1046,7 +1046,7 @@ export function FaceRecognition() {
               </div>
               <div className="w-64 h-2 bg-secondary rounded-full overflow-hidden">
                 <div
-                  className="h-full bg-primary transition-all duration-300"
+                  className="h-full bg-primary transition-all duration-300 glow-primary-sm"
                   style={{ width: `${loadingProgress}%` }}
                 />
               </div>
@@ -1056,7 +1056,7 @@ export function FaceRecognition() {
 
         {/* Error state */}
         {error && (
-          <div className="flex items-center justify-between gap-3 p-4 bg-destructive/10 border border-destructive/20 rounded-lg text-destructive">
+          <div className="flex items-center justify-between gap-3 p-4 bg-danger/10 border border-danger/20 rounded-xl text-danger animate-fade-up">
             <div className="flex items-center gap-3">
               <AlertCircle className="w-5 h-5 shrink-0" />
               <p className="text-sm">{error}</p>
@@ -1067,7 +1067,7 @@ export function FaceRecognition() {
                   clearError();
                   clearAnalysisError();
                 }} 
-                className="p-1 hover:bg-destructive/20 rounded"
+                className="p-1 hover:bg-danger/20 rounded-xl transition-colors"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1077,7 +1077,7 @@ export function FaceRecognition() {
 
         {/* Offline mode notice */}
         {storageMode === 'local' && (
-          <div className="flex items-center gap-3 p-3 bg-yellow-500/10 border border-yellow-500/20 rounded-lg text-yellow-600 dark:text-yellow-500">
+          <div className="flex items-center gap-3 p-3 bg-warning/10 border border-warning/20 rounded-xl text-warning animate-fade-up">
             <CloudOff className="w-5 h-5 shrink-0" />
             <p className="text-sm">
               Database not connected. Contacts are being saved locally in your browser.
@@ -1104,7 +1104,7 @@ export function FaceRecognition() {
             {/* Video section */}
             <div className="flex-1 flex flex-col items-center gap-4">
               {/* Video container */}
-              <div className="relative bg-black rounded-lg overflow-hidden w-full max-w-2xl aspect-[4/3]">
+              <div className="relative bg-black rounded-2xl overflow-hidden w-full max-w-2xl aspect-[4/3] border border-border/40">
                 <video
                   ref={videoRef}
                   autoPlay
@@ -1120,9 +1120,9 @@ export function FaceRecognition() {
                   className="absolute inset-0 w-full h-full object-contain pointer-events-none"
                 />
                 {!isWebcamActive && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-secondary/80">
+                  <div className="absolute inset-0 flex items-center justify-center bg-background/80">
                     <div className="text-center">
-                      <Camera className="w-16 h-16 mx-auto mb-4 opacity-50" />
+                      <Camera className="w-16 h-16 mx-auto mb-4 text-primary/50" />
                       <p className="text-muted-foreground">Camera is off</p>
                       <p className="text-sm text-muted-foreground mt-1">
                         Click the button below to start
@@ -1133,20 +1133,20 @@ export function FaceRecognition() {
 
                 {/* Speech indicator overlay */}
                 {isWebcamActive && isListening && (
-                  <div className="absolute top-4 right-4 flex items-center gap-2 bg-black/60 px-3 py-2 rounded-full">
+                  <div className="absolute top-4 right-4 flex items-center gap-2 bg-black/60 backdrop-blur-sm px-3 py-2 rounded-full">
                     <div className={`w-3 h-3 rounded-full ${
-                      isTranscribing ? 'bg-yellow-500' : 
-                      isSpeechDetected ? 'bg-green-500' : 
-                      'bg-red-500'
+                      isTranscribing ? 'bg-warning' : 
+                      isSpeechDetected ? 'bg-success' : 
+                      'bg-danger'
                     } animate-pulse`} />
                     <span className="text-white text-sm">
                       {isTranscribing ? 'Transcribing...' : isSpeechDetected ? 'Speaking...' : 'Waiting for speech...'}
                     </span>
                     {/* Audio level indicator */}
-                    <div className="w-16 h-2 bg-gray-700 rounded-full overflow-hidden">
+                    <div className="w-16 h-2 bg-white/10 rounded-full overflow-hidden">
                       <div 
                         className={`h-full transition-all duration-75 ${
-                          isSpeechDetected ? 'bg-green-500' : 'bg-gray-500'
+                          isSpeechDetected ? 'bg-success' : 'bg-muted-foreground'
                         }`}
                         style={{ width: `${Math.min(audioLevel * 500, 100)}%` }}
                       />
@@ -1156,7 +1156,7 @@ export function FaceRecognition() {
 
                 {/* Voice call status overlay */}
                 {isWebcamActive && voiceCall.isCallActive && (
-                  <div className="absolute top-4 left-4 flex items-center gap-2 bg-green-600/90 px-3 py-2 rounded-full">
+                  <div className="absolute top-4 left-4 flex items-center gap-2 bg-success/90 backdrop-blur-sm px-3 py-2 rounded-full">
                     <Phone className="w-4 h-4 text-white" />
                     <span className="text-white text-sm font-medium">
                       {formatCallDuration(voiceCall.callDuration)}
@@ -1176,10 +1176,10 @@ export function FaceRecognition() {
                 <button
                   onClick={handleToggleCamera}
                   disabled={!isModelLoaded}
-                  className={`flex items-center gap-2 px-6 py-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                  className={`flex items-center gap-2 px-6 py-3 rounded-xl font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
                     isWebcamActive
-                      ? 'bg-destructive text-destructive-foreground hover:bg-destructive/90'
-                      : 'bg-primary text-primary-foreground hover:bg-primary/90'
+                      ? 'bg-danger text-white hover:bg-danger/90'
+                      : 'bg-primary text-primary-foreground hover:bg-primary/90 glow-primary-sm'
                   }`}
                 >
                   {isWebcamActive ? (
@@ -1199,9 +1199,9 @@ export function FaceRecognition() {
                 {isSpeechAvailable && isWebcamActive && (
                   <button
                     onClick={toggleListening}
-                    className={`flex items-center gap-2 px-4 py-3 rounded-lg font-medium transition-colors ${
+                    className={`flex items-center gap-2 px-4 py-3 rounded-xl font-medium transition-colors ${
                       isListening
-                        ? 'bg-red-500 text-white hover:bg-red-600'
+                        ? 'bg-danger text-white hover:bg-danger/90'
                         : 'bg-secondary hover:bg-secondary/80'
                     }`}
                     title={isListening ? 'Stop listening' : 'Start listening'}
@@ -1218,12 +1218,12 @@ export function FaceRecognition() {
                 {isWebcamActive && (
                   <button
                     onClick={handleToggleVoiceCall}
-                    className={`flex items-center gap-2 px-4 py-3 rounded-lg font-medium transition-colors ${
+                    className={`flex items-center gap-2 px-4 py-3 rounded-xl font-medium transition-colors ${
                       voiceCall.isCallActive
-                        ? 'bg-red-500 text-white hover:bg-red-600'
-                        : 'bg-green-500 text-white hover:bg-green-600'
+                        ? 'bg-danger text-white hover:bg-danger/90'
+                        : 'bg-success text-white hover:bg-success/90'
                     }`}
-                    title={voiceCall.isCallActive ? 'End call' : 'Call Alfr3d'}
+                    title={voiceCall.isCallActive ? 'End call' : 'Call Friday'}
                   >
                     {voiceCall.isCallActive ? (
                       <>
@@ -1233,7 +1233,7 @@ export function FaceRecognition() {
                     ) : (
                       <>
                         <Phone className="w-5 h-5" />
-                        Call Alfr3d
+                        Call Friday
                       </>
                     )}
                   </button>
@@ -1243,7 +1243,7 @@ export function FaceRecognition() {
                 {isWebcamActive && transcriptHistory.length > 0 && (
                   <button
                     onClick={() => setShowTranscript(!showTranscript)}
-                    className={`p-3 rounded-lg transition-colors ${
+                    className={`p-3 rounded-xl transition-colors ${
                       showTranscript ? 'bg-primary text-primary-foreground' : 'bg-secondary'
                     }`}
                     title="Toggle transcript"
@@ -1255,19 +1255,19 @@ export function FaceRecognition() {
 
               {/* Stats */}
               {isWebcamActive && (
-                <div className="flex flex-wrap items-center justify-center gap-4 p-4 bg-card border border-border rounded-lg">
+                <div className="flex flex-wrap items-center justify-center gap-4 p-4 glass-panel rounded-xl">
                   <div className="flex items-center gap-2">
                     <Users className="w-5 h-5 text-primary" />
-                    <span className="font-medium">{recognizedFaces.length}</span>
+                    <span className="font-medium text-glow">{recognizedFaces.length}</span>
                     <span className="text-muted-foreground">
                       {recognizedFaces.length === 1 ? 'face' : 'faces'}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 text-green-500">
+                  <div className="flex items-center gap-2 text-success">
                     <User className="w-4 h-4" />
                     <span>{knownFaces.length} known</span>
                   </div>
-                  <div className="flex items-center gap-2 text-yellow-500">
+                  <div className="flex items-center gap-2 text-warning">
                     <User className="w-4 h-4" />
                     <span>{unknownFaces.length} unknown</span>
                   </div>
@@ -1276,25 +1276,25 @@ export function FaceRecognition() {
 
               {/* Speech Recognition Debug Panel */}
               {isWebcamActive && (
-                <div className="w-full max-w-2xl bg-blue-500/10 border border-blue-500/30 rounded-lg p-4">
-                  <h4 className="text-sm font-medium text-blue-600 mb-2">ElevenLabs Transcription</h4>
+                <div className="w-full max-w-2xl glass-panel rounded-xl p-4 border-info/30">
+                  <h4 className="text-sm font-medium text-info mb-2">ElevenLabs Transcription</h4>
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div>Service Available: <span className={isSpeechAvailable ? 'text-green-500' : 'text-red-500'}>{isCheckingAvailability ? 'Checking...' : isSpeechAvailable ? 'Yes' : 'No'}</span></div>
-                    <div>Is Listening: <span className={isListening ? 'text-green-500' : 'text-red-500'}>{isListening ? 'Yes' : 'No'}</span></div>
-                    <div>Is Transcribing: <span className={isTranscribing ? 'text-yellow-500' : 'text-muted-foreground'}>{isTranscribing ? 'Yes' : 'No'}</span></div>
+                    <div>Service Available: <span className={isSpeechAvailable ? 'text-success' : 'text-danger'}>{isCheckingAvailability ? 'Checking...' : isSpeechAvailable ? 'Yes' : 'No'}</span></div>
+                    <div>Is Listening: <span className={isListening ? 'text-success' : 'text-danger'}>{isListening ? 'Yes' : 'No'}</span></div>
+                    <div>Is Transcribing: <span className={isTranscribing ? 'text-warning' : 'text-muted-foreground'}>{isTranscribing ? 'Yes' : 'No'}</span></div>
                     <div>Transcript Count: <span className="text-foreground">{transcriptHistory.length}</span></div>
                     <div className="col-span-2">Current Transcript: <span className="text-foreground">{transcript || '(empty)'}</span></div>
                     <div className="col-span-2">Analysis Buffer: <span className="text-foreground">{transcriptBuffer?.slice(0, 50) || '(empty)'}{transcriptBuffer && transcriptBuffer.length > 50 ? '...' : ''}</span></div>
-                    <div>AI Analyzing: <span className={isAnalyzing ? 'text-yellow-500' : 'text-muted-foreground'}>{isAnalyzing ? 'Yes' : 'No'}</span></div>
+                    <div>AI Analyzing: <span className={isAnalyzing ? 'text-warning' : 'text-muted-foreground'}>{isAnalyzing ? 'Yes' : 'No'}</span></div>
                     <div>Pending Suggestions: <span className="text-foreground">{pendingSuggestions.length}</span></div>
                   </div>
                   {speechError && (
-                    <p className="text-xs text-red-500 mt-2">
+                    <p className="text-xs text-danger mt-2">
                       Error: {speechError}
                     </p>
                   )}
                   {!isSpeechAvailable && !isCheckingAvailability && (
-                    <p className="text-xs text-yellow-500 mt-2">
+                    <p className="text-xs text-warning mt-2">
                       ElevenLabs service not available. Check server configuration.
                     </p>
                   )}
@@ -1303,18 +1303,18 @@ export function FaceRecognition() {
 
               {/* Speech transcript display */}
               {isWebcamActive && showTranscript && (transcriptHistory.length > 0 || transcript) && (
-                <div className="w-full max-w-2xl bg-card border border-border rounded-lg p-4">
+                <div className="w-full max-w-2xl glass-panel rounded-xl p-4">
                   <div className="flex items-center justify-between mb-2">
                     <h4 className="text-sm font-medium flex items-center gap-2">
-                      <Mic className="w-4 h-4" />
+                      <Mic className="w-4 h-4 text-primary" />
                       Speech Transcript
                       {isTranscribing && (
-                        <span className="text-xs text-yellow-500 animate-pulse">transcribing...</span>
+                        <span className="text-xs text-warning animate-pulse">transcribing...</span>
                       )}
                     </h4>
                     <button
                       onClick={clearTranscripts}
-                      className="text-xs text-muted-foreground hover:text-foreground"
+                      className="text-xs text-muted-foreground hover:text-foreground transition-colors"
                     >
                       Clear
                     </button>
@@ -1330,12 +1330,12 @@ export function FaceRecognition() {
                     )}
                   </div>
                   {!isSpeechAvailable && !isCheckingAvailability && (
-                    <p className="text-xs text-yellow-500 mt-2">
+                    <p className="text-xs text-warning mt-2">
                       ElevenLabs transcription not available
                     </p>
                   )}
                   <p className="text-xs text-muted-foreground mt-2">
-                    <span className="text-green-500">✨ Auto-create enabled:</span> Say "This is [Name]" or "My name is [Name]" to automatically create contacts
+                    <span className="text-success">Auto-create enabled:</span> Say "This is [Name]" or "My name is [Name]" to automatically create contacts
                   </p>
                 </div>
               )}
@@ -1348,9 +1348,9 @@ export function FaceRecognition() {
                 <div className="flex gap-2">
                   <button
                     onClick={() => setSidebarTab('faces')}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-medium transition-colors ${
+                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-medium transition-colors ${
                       sidebarTab === 'faces'
-                        ? 'bg-primary text-primary-foreground'
+                        ? 'bg-primary text-primary-foreground glow-primary-sm'
                         : 'bg-secondary hover:bg-secondary/80'
                     }`}
                   >
@@ -1364,11 +1364,11 @@ export function FaceRecognition() {
                   </button>
                   <button
                     onClick={() => setSidebarTab('conversation')}
-                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-sm font-medium transition-colors ${
+                    className={`flex-1 flex items-center justify-center gap-2 py-2 px-3 rounded-xl text-sm font-medium transition-colors ${
                       sidebarTab === 'conversation'
-                        ? 'bg-primary text-primary-foreground'
+                        ? 'bg-primary text-primary-foreground glow-primary-sm'
                         : voiceCall.isCallActive
-                        ? 'bg-green-500/20 text-green-500 hover:bg-green-500/30'
+                        ? 'bg-success/20 text-success hover:bg-success/30'
                         : 'bg-secondary hover:bg-secondary/80'
                     }`}
                   >
@@ -1387,27 +1387,27 @@ export function FaceRecognition() {
                   <div className="space-y-3">
                     {/* Call status header */}
                     {voiceCall.isCallActive ? (
-                      <div className="flex items-center justify-between p-3 bg-green-500/10 border border-green-500/30 rounded-lg">
+                      <div className="flex items-center justify-between p-3 bg-success/10 border border-success/30 rounded-xl">
                         <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-                          <span className="text-sm font-medium text-green-500">Call Active</span>
-                          <span className="text-sm text-green-500/80">
+                          <div className="w-2 h-2 bg-success rounded-full animate-pulse" />
+                          <span className="text-sm font-medium text-success">Call Active</span>
+                          <span className="text-sm text-success/80">
                             {formatCallDuration(voiceCall.callDuration)}
                           </span>
                         </div>
                         <div className="flex items-center gap-2">
                           {voiceCall.isProcessing && (
-                            <Loader2 className="w-4 h-4 text-yellow-500 animate-spin" />
+                            <Loader2 className="w-4 h-4 text-warning animate-spin" />
                           )}
                           {voiceCall.isSpeaking && (
-                            <Volume2 className="w-4 h-4 text-green-500 animate-pulse" />
+                            <Volume2 className="w-4 h-4 text-success animate-pulse" />
                           )}
                         </div>
                       </div>
                     ) : (
-                      <div className="p-3 bg-secondary/50 border border-border rounded-lg text-center">
+                      <div className="p-3 glass-panel rounded-xl text-center">
                         <p className="text-sm text-muted-foreground">
-                          Click "Call Alfr3d" to start a voice conversation
+                          Click "Call Friday" to start a voice conversation
                         </p>
                       </div>
                     )}
@@ -1417,27 +1417,27 @@ export function FaceRecognition() {
                       {voiceCall.messages.length === 0 ? (
                         <div className="p-4 text-center text-muted-foreground text-sm">
                           {voiceCall.isCallActive 
-                            ? 'Start speaking to chat with Alfr3d...'
+                            ? 'Start speaking to chat with Friday...'
                             : 'No messages yet'}
                         </div>
                       ) : (
                         voiceCall.messages.map((message) => (
                           <div
                             key={message.id}
-                            className={`p-3 rounded-lg text-sm ${
+                            className={`p-3 rounded-xl text-sm ${
                               message.role === 'user'
                                 ? 'bg-primary/10 border border-primary/20 ml-4'
-                                : 'bg-secondary border border-border mr-4'
+                                : 'glass-panel mr-4'
                             }`}
                           >
                             <div className="flex items-center gap-2 mb-1">
                               {message.role === 'user' ? (
                                 <User className="w-3 h-3 text-primary" />
                               ) : (
-                                <Sparkles className="w-3 h-3 text-purple-500" />
+                                <Sparkles className="w-3 h-3 text-primary" />
                               )}
                               <span className="text-xs font-medium">
-                                {message.role === 'user' ? 'You' : 'Alfr3d'}
+                                {message.role === 'user' ? 'You' : 'Friday'}
                               </span>
                               <span className="text-xs text-muted-foreground ml-auto">
                                 {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -1470,15 +1470,15 @@ export function FaceRecognition() {
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-sm font-medium flex items-center gap-2">
-                        <Brain className="w-4 h-4 text-purple-500" />
+                        <Brain className="w-4 h-4 text-primary" />
                         Review Suggestions
                         {isAnalyzing && (
-                          <Loader2 className="w-3 h-3 animate-spin text-purple-500" />
+                          <Loader2 className="w-3 h-3 animate-spin text-primary" />
                         )}
                       </h3>
                       <button
                         onClick={() => setShowAISuggestions(false)}
-                        className="text-xs text-muted-foreground hover:text-foreground"
+                        className="text-xs text-muted-foreground hover:text-foreground transition-colors"
                       >
                         Hide
                       </button>
@@ -1501,7 +1501,7 @@ export function FaceRecognition() {
                         ))}
                       </div>
                     ) : isAnalyzing ? (
-                      <div className="p-3 bg-purple-500/10 border border-purple-500/20 rounded-lg text-center">
+                      <div className="p-3 bg-primary/10 border border-primary/20 rounded-xl text-center">
                         <p className="text-xs text-muted-foreground">
                           Analyzing conversation...
                         </p>
@@ -1520,7 +1520,7 @@ export function FaceRecognition() {
                 {!showAISuggestions && pendingSuggestions.length > 0 && (
                   <button
                     onClick={() => setShowAISuggestions(true)}
-                    className="w-full flex items-center justify-center gap-2 p-2 bg-purple-500/10 border border-purple-500/30 rounded-lg text-purple-500 text-sm hover:bg-purple-500/20 transition-colors"
+                    className="w-full flex items-center justify-center gap-2 p-2 bg-primary/10 border border-primary/30 rounded-xl text-primary text-sm hover:bg-primary/20 transition-colors"
                   >
                     <Sparkles className="w-4 h-4" />
                     {pendingSuggestions.length} AI suggestion{pendingSuggestions.length > 1 ? 's' : ''}
@@ -1535,16 +1535,16 @@ export function FaceRecognition() {
                       {recognizedFaces.map((face, index) => (
                         <div
                           key={face.id}
-                          className={`p-3 border rounded-lg text-sm ${
+                          className={`p-3 border rounded-xl text-sm ${
                             face.contact
-                              ? 'bg-green-500/10 border-green-500/30'
-                              : 'bg-yellow-500/10 border-yellow-500/30'
+                              ? 'bg-success/10 border-success/30'
+                              : 'bg-warning/10 border-warning/30'
                           }`}
                         >
                           <div className="flex items-center justify-between">
                             <div className="flex items-center gap-2">
                               <User
-                                className={`w-4 h-4 ${face.contact ? 'text-green-500' : 'text-yellow-500'}`}
+                                className={`w-4 h-4 ${face.contact ? 'text-success' : 'text-warning'}`}
                               />
                               <span className="font-medium">
                                 {face.contact?.name || `Unknown #${index + 1}`}
@@ -1555,7 +1555,7 @@ export function FaceRecognition() {
                                 onClick={() => {
                                   setSelectedFace(face);
                                 }}
-                                className="p-1 hover:bg-primary/20 rounded text-primary"
+                                className="p-1 hover:bg-primary/20 rounded-xl text-primary transition-colors"
                                 title="Add as contact"
                               >
                                 <UserPlus className="w-4 h-4" />
@@ -1564,7 +1564,7 @@ export function FaceRecognition() {
                           </div>
                           <div className="mt-1 text-xs text-muted-foreground">
                             {face.contact && face.matchConfidence && (
-                              <span className="text-green-500">
+                              <span className="text-success">
                                 Match: {Math.round(face.matchConfidence * 100)}%
                               </span>
                             )}
@@ -1572,7 +1572,7 @@ export function FaceRecognition() {
                               <span className="ml-2 capitalize">{face.contact.relationship}</span>
                             )}
                             {!face.contact && (
-                              <span className="text-yellow-500">Click + to add as contact</span>
+                              <span className="text-warning">Click + to add as contact</span>
                             )}
                           </div>
                         </div>
